@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildCompactChart,locateCompactPlayback,compactJumpTargets,compactEditTargets} from '../chordbuddy/web/compact-chart.js';
+import {setAutoFold} from '../chordbuddy/web/compact-chart.js';
+setAutoFold(true);   // these tests cover folded repeats; Settings > Fold repeats automatically is off by default (fold-default.test.mjs)
 const original=JSON.parse(readFileSync(new URL('./fixtures/compact-chart.json',import.meta.url)));
 const fixture=()=>structuredClone(original);
 test('four exact passes retain unequal real intervals without mutating input',()=>{const {content,music}=fixture(),before=JSON.stringify({content,music});const v=buildCompactChart(content,music);assert.equal(v.groups.length,1);assert.equal(v.groups[0].passes.length,4);assert.deepEqual(v.groups[0].passes.map(p=>[p.start,p.end]),[[0,8],[8,20],[20,24],[24,32]]);assert.equal(v.occurrences.length,16);assert.equal(JSON.stringify({content,music}),before);assert.equal(v.groups[0].slots.length,4);});

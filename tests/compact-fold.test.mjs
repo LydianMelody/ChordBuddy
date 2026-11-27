@@ -40,6 +40,8 @@ test('a chord held over from the previous pass does not stop an 8-bar phrase fol
 });
 
 import {compactRangeChoices,applyCompactRange} from '../chordbuddy/web/compact-chart.js';
+import {setAutoFold} from '../chordbuddy/web/compact-chart.js';
+setAutoFold(true);   // these tests cover folded repeats; Settings > Fold repeats automatically is off by default (fold-default.test.mjs)
 test('picking a range of bars lists the ways it can repeat, and applying one folds exactly that range',()=>{
   const {content,music}=fixture(),view=buildCompactChart(content,music);
   const ids=music.measures.map(m=>m.id);

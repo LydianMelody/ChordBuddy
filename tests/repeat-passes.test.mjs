@@ -7,6 +7,8 @@ import {readFileSync} from 'node:fs';
 import {all,installDom,Node} from './compact-dom.mjs';
 import {mountChartPage} from '../chordbuddy/web/chart-page.js';
 import {buildCompactChart,compactFoldChoices} from '../chordbuddy/web/compact-chart.js';
+import {setAutoFold} from '../chordbuddy/web/compact-chart.js';
+setAutoFold(true);   // these tests cover folded repeats; Settings > Fold repeats automatically is off by default (fold-default.test.mjs)
 
 // 16 bars (m0 to m15) in one section, one chord on each: A D A E | A D A F | A D A E | A D A F
 const LABELS=['A','D','A','E','A','D','A','F','A','D','A','E','A','D','A','F'];

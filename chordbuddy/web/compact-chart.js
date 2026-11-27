@@ -79,6 +79,10 @@ export function applyCompactGroupPreference(content,view,group,mode,custom=null)
  groups.push(pref);groups.sort((a,b)=>a.passes[0].start-b.passes[0].start);
  next.layout={bars_per_line:4,breaks:[],lines:[],bar_overrides:[],...next.layout,compact:{version:1,groups}};return next;
 }
+// Fold repeats automatically (Settings, off by default): when on, a progression that repeats exactly folds without being asked to.
+let autoFold=false;
+export function setAutoFold(on){autoFold=!!on;}
+export const autoFoldOn=()=>autoFold;
 export function buildCompactChart(content,music){
  let measures=[],warnings=[];try{measures=effectiveMeasures(music,content.layout||{});}catch{warnings.push('Timing layout is unavailable; repeats remain expanded.');}
  if(!measures.length)warnings.push('Measure timing is unavailable. Original chord times remain available.');
@@ -105,7 +109,9 @@ export function buildCompactChart(content,music){
   let lead=0;while(lead<bars.length-1&&bars[lead].end<=musicStart+BARLINE_SLACK)lead++;
   let budget=150000;
   const blocked=bars.map(b=>invalidPref||((pref?.groups||[]).some(p=>p.section_id===section.id)&&preferences.length!==(pref?.groups||[]).filter(p=>p.section_id===section.id).length)||preferences.some(p=>p.mode==='expanded'&&b.start>=p.passes[0].start&&b.end<=p.passes.at(-1).end));
-  function candidate(i){const preferred=preferences.filter(p=>p.mode==='repeat').flatMap(p=>p.passes).find(p=>p.start===bars[i].start);const fixed=preferred?bars.filter(b=>b.start>=preferred.start&&b.end<=preferred.end).length:0;let best={unit:fixed||1,count:1,fixed:!!fixed};if(blocked[i]||!bars[i].signature)return best;
+  // Unless Settings > Fold repeats automatically is on, nothing folds by itself: every bar is written out until you fold a stretch with
+  // Fold a repeat (a saved 'repeat' preference). Folding guessed from the chords hid lines to type on and split lyric lines between passes.
+  function candidate(i){const preferred=preferences.filter(p=>p.mode==='repeat').flatMap(p=>p.passes).find(p=>p.start===bars[i].start);const fixed=preferred?bars.filter(b=>b.start>=preferred.start&&b.end<=preferred.end).length:0;let best={unit:fixed||1,count:1,fixed:!!fixed};if((!fixed&&!autoFold)||blocked[i]||!bars[i].signature)return best;
    for(let n=fixed||1;n<=(fixed||Math.floor((bars.length-i)/2));n++){
     if(--budget<0)return best;
     if(bars.slice(i,i+n).some((b,j)=>!b.signature||blocked[i+j]||(j&&breaks.has(b.measureId))))break;

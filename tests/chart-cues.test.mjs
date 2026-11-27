@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildChartModel} from '../chordbuddy/web/chart-model.js';
 import {cueWords,placeCues,addCues,editCue,CUE_LENGTH} from '../chordbuddy/web/chart-cues.js';
+import {setAutoFold} from '../chordbuddy/web/compact-chart.js';
+setAutoFold(true);   // these tests cover folded repeats; Settings > Fold repeats automatically is off by default (fold-default.test.mjs)
 
 const fixture=()=>JSON.parse(readFileSync(new URL('./fixtures/compact-chart.json',import.meta.url)));
 

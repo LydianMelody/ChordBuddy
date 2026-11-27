@@ -6,6 +6,8 @@ import {mountChartPage,chordTokens,alignChords} from '../chordbuddy/web/chart-pa
 import {buildChartModel,playbackTarget} from '../chordbuddy/web/chart-model.js';
 import {buildCompactChart} from '../chordbuddy/web/compact-chart.js';
 import {buildPracticeMarkers} from '../chordbuddy/web/practice-state.js';
+import {setAutoFold} from '../chordbuddy/web/compact-chart.js';
+setAutoFold(true);   // these tests cover folded repeats; Settings > Fold repeats automatically is off by default (fold-default.test.mjs)
 
 const fixture=()=>JSON.parse(readFileSync(new URL('./fixtures/compact-chart.json',import.meta.url)));
 const has=(n,c)=>n.className.split(' ').includes(c);

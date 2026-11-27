@@ -21,7 +21,7 @@ import {chartSlivers} from './section-slivers.js';
 import {addressAtSeconds} from './musical-grid.js';
 import {addChartChord,deleteChartChord,editChartChord,validateChart} from './editor.js';
 import {spellChord,unspellChord,chartMoved,shownKey,songKeyForSpelling,spellingSignature} from './spelling.js';
-import {applyCompactFold,applyCompactRange,compactRangeChoices,compactEditTargets,compactFoldChoices,compactJumpTargets,hasCompactPreferences,resetCompactPreferences} from './compact-chart.js';
+import {applyCompactFold,applyCompactRange,compactRangeChoices,compactEditTargets,compactFoldChoices,compactJumpTargets,hasCompactPreferences,resetCompactPreferences,autoFoldOn} from './compact-chart.js';
 import {planPageEdit} from './chart-edits.js';
 import {copyTargets,copyGroup,copySectionLyrics,chordCopyTargets,copySectionChords} from './chart-copy.js';
 import {applyRows} from './row-layout.js';
@@ -1202,7 +1202,7 @@ export function mountChartPage(root,handlers={}){
     updatePlayback,
     update(value){
       if(draft?.node&&draft.node.isConnected===false)draft=null;          // a line that is no longer on the page is not being typed in
-      const nextKey=JSON.stringify([value.documentId,value.revision,value.content,value.music,!!value.suggest,value.onsets?.length||0,value.onsets?.[0],value.melody?.length||0,value.key||null,value.waveform?.run??null,value.waveform?.duration??null,handlers.planNotes?.()||null,spellingSignature()]);   // ...and a pitch or spelling change   // the playing arrangement's notes redraw it too
+      const nextKey=JSON.stringify([value.documentId,value.revision,value.content,value.music,!!value.suggest,value.onsets?.length||0,value.onsets?.[0],value.melody?.length||0,value.key||null,value.waveform?.run??null,value.waveform?.duration??null,handlers.planNotes?.()||null,spellingSignature(),autoFoldOn()]);   // ...and a pitch or spelling change, or Fold repeats automatically   // the playing arrangement's notes redraw it too
       if(data?.documentId!==value.documentId){if(draft?.dirty)return;key=null;editing=null;fixing.a=fixing.b=null;foldGroup=null;for(const k of Object.keys(targetPass))delete targetPass[k];for(const k of Object.keys(seekPass))delete seekPass[k];}
       data=value;
       if(nextKey!==key&&!draft&&!saving){key=nextKey;render();}else updatePlayback(value.transport);

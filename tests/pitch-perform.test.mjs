@@ -6,6 +6,8 @@ import {Sim,grid,RATE} from './performance-sim.mjs';
 import {buildChartModel} from '../chordbuddy/web/chart-model.js';
 import fs from 'node:fs';
 import {setKeySpelling,setChartPitch,spellChord} from '../chordbuddy/web/spelling.js';
+import {setAutoFold} from '../chordbuddy/web/compact-chart.js';
+setAutoFold(true);   // these tests cover folded repeats; Settings > Fold repeats automatically is off by default (fold-default.test.mjs)
 
 const SECTIONS=[{id:'a',name:'Intro',start:0,end:16},{id:'b',name:'Verse',start:16,end:48},{id:'c',name:'Chorus',start:48,end:120}];
 const cue=(id,i,action)=>({id,at:address(`m${i}`),action});

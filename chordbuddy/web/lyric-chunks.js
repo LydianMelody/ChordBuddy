@@ -34,7 +34,8 @@ export function remapLineAnchors(content,sectionId,oldLine,newLine,map){
  if(content.layout?.lines)content.layout.lines=content.layout.lines.flatMap(p=>{
   if(p.section_id!==sectionId||p.line!==oldLine)return [p];if(!map)return [];
   const words=p.words.filter(w=>map.has(w.offset)).map(w=>({...w,offset:map.get(w.offset)}));
-  return words.length?[{...p,line:newLine,words}]:[];
+  // the line keeps the bars it was placed on even when none of its words is pinned (a cut into syllables, a typo fixed)
+  return [{...p,line:newLine,words}];
  });
 }
 export function lyricPlacementLosses(before,after){

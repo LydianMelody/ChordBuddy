@@ -1,7 +1,7 @@
 import {commitPracticeDocument} from './practice-save.js';
 import {planChartChordEdit} from './practice-edit.js';
 import {retryDocumentExport} from './export-retry.js';
-import {reconcileCompactPreferences,buildCompactChart} from './compact-chart.js';
+import {reconcileCompactPreferences,buildCompactChart,setAutoFold} from './compact-chart.js';
 import {installTooltips} from './tooltips.js';
 import {mountChartPage} from './chart-page.js';
 import {ZOOM_LEVELS} from './timing-geometry.js';
@@ -500,6 +500,11 @@ async function explainUnfold(songId,seconds){
 function paintUnfoldNotice(){$('unfold-notice')?.setAttribute('aria-pressed',String(prefs.get(UNFOLD_NOTICE,'1')!=='0'));}
 $('unfold-notice')?.addEventListener('click',()=>{prefs.set(UNFOLD_NOTICE,prefs.get(UNFOLD_NOTICE,'1')==='0'?'1':'0');paintUnfoldNotice();});
 paintUnfoldNotice();prefs.onLoad(paintUnfoldNotice);
+// Fold repeats automatically: off by default, so every bar is written out until you fold a stretch with Fold a repeat.
+const AUTO_FOLD='cb-auto-fold';
+function applyAutoFold(){const on=prefs.get(AUTO_FOLD,'0')==='1';setAutoFold(on);$('auto-fold')?.setAttribute('aria-pressed',String(on));}
+$('auto-fold')?.addEventListener('click',()=>{prefs.set(AUTO_FOLD,prefs.get(AUTO_FOLD,'0')==='1'?'0':'1');applyAutoFold();if(model.document)renderDocument();});
+applyAutoFold();prefs.onLoad(()=>{applyAutoFold();if(model.document)renderDocument();});
 const performanceApp=createPerformanceApp({api,token,transport,visuals,$,showError,prefs,onHistory:()=>syncPrepareHistory(),onStepped:step=>notePrepareStep(step),onPlanNotes:()=>{if(currentRecord()?.doc.kind==='chart')renderChart();},onPlanPitch:()=>renderPitchedViews(),onPitchFlag:(songId,seconds)=>explainUnfold(songId,seconds).catch(showError),pitch:{step:direction=>pitchState.set({offset:stepOffset(pitchState.get().offset,direction)}),set:n=>pitchState.set({offset:n})},onMonitorPlan:state=>monitorStrips.paint()||monitorStrips.setPlanned(state&&{click:state['monitor.click'],cue:state['monitor.cue']}),
   songs:()=>(model.state?.songs||[]).filter(song=>song.active_run),allSongs:()=>model.state?.songs||[],setlists:()=>model.state?.setlists||[],currentSong,
   refresh:()=>refreshState(),onPageChange:()=>{practiceView.refreshTools?.();leadView?.refreshTools?.();if(performanceApp.page==='perform')showChosenView();renderTabs();if(performanceApp.history)syncPrepareHistory();else if(model.document)renderDocument();},redrawLibrary:()=>{if(model.state)renderLibrary({force:true});},setHost:()=>$('songs'),

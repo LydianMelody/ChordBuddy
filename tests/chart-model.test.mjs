@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildChartModel,playbackTarget} from '../chordbuddy/web/chart-model.js';
+import {setAutoFold} from '../chordbuddy/web/compact-chart.js';
+setAutoFold(true);   // these tests cover folded repeats; Settings > Fold repeats automatically is off by default (fold-default.test.mjs)
 
 const fixture=()=>JSON.parse(readFileSync(new URL('./fixtures/compact-chart.json',import.meta.url)));
 function model(lyrics,lines){const f=fixture();if(lyrics!==undefined)f.content.sections[0].lyrics=lyrics;if(lines)f.content.layout={bars_per_line:4,breaks:[],bar_overrides:[],lines};return buildChartModel(f.content,f.music);}

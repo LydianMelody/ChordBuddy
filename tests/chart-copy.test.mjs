@@ -85,3 +85,17 @@ test('folding chosen by hand comes along with the chords; the other section’s 
   assert.deepEqual([copied.start,copied.end,copied.measure_ids],[8,16,['m4','m5','m6','m7']]);
   assert.deepEqual(copied.chord_ids,ids,'pointing at the copied chords');
 });
+
+test('a pickup (a word sung in the bar just before the section) is copied to the bar just before the other section',()=>{
+  // Chorus 1 is bars 2-4 with "where" sung on beat 4 of bar 1; Chorus 2 is bars 6-8, after a one-bar Verse in bar 5
+  const c={duration:16,chords:[],
+    sections:[{id:'i',name:'Intro',start:0,end:2,lyrics:''},{id:'a',name:'Chorus 1',start:2,end:8,lyrics:'where did you learn'},{id:'v',name:'Verse',start:8,end:10,lyrics:''},{id:'b',name:'Chorus 2',start:10,end:16,lyrics:''}],
+    layout:{bars_per_line:4,breaks:[],bar_overrides:[],lines:[
+      {section_id:'a',line:0,start_measure:'m0',end_measure:'m1',words:[{offset:0,measure_id:'m0',beat:3},{offset:6,measure_id:'m1',beat:0}]}]}};
+  const {candidate,kept,dropped}=copySectionLyrics(c,music,'a','b');
+  assert.equal(dropped,0,'nothing is left out');assert.equal(kept,2);
+  const line=candidate.layout.lines.find(p=>p.section_id==='b');
+  assert.deepEqual(line.words,[{offset:0,measure_id:'m4',beat:3},{offset:6,measure_id:'m5',beat:0}]);
+  assert.equal(line.start_measure,'m4','the line starts in the pickup bar, as the one it was copied from does');
+  assert.equal(validateChart(candidate),null);validatePlacements(candidate,music);   // the saved chart would accept it
+});

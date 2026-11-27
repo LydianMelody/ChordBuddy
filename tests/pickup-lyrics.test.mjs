@@ -8,6 +8,8 @@ import {mountChartPage} from '../chordbuddy/web/chart-page.js';
 import {buildChartModel} from '../chordbuddy/web/chart-model.js';
 import {placeWord,pickupStart,validatePlacements} from '../chordbuddy/web/chart-layout.js';
 import {planSectionEdit} from '../chordbuddy/web/practice-edit.js';
+import {setAutoFold} from '../chordbuddy/web/compact-chart.js';
+setAutoFold(true);   // these tests cover folded repeats; Settings > Fold repeats automatically is off by default (fold-default.test.mjs)
 
 const has=(n,c)=>n.className.split(' ').includes(c);
 const byClass=(root,c)=>all(root).filter(n=>has(n,c));

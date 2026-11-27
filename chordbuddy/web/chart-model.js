@@ -128,6 +128,16 @@ function groupLanes(ctx,section,group,rep,bars){
   const {content,projection,measures}=ctx,lanes=[],foreign=[];
   const layoutOf=(sec,line)=>{const key=sec.id+'|'+line;if(!ctx.layouts.has(key))ctx.layouts.set(key,layoutLine(content,measures,sec.id,line,{onsets:ctx.onsets}));return ctx.layouts.get(key);};
   const everyGroup=projection.sections.flatMap(s=>s.groups);
+  // A line that is not placed on the chart yet is shown under the row after the one where the line before it ends, so "Place on this
+  // row" puts it after that line instead of on top of it.
+  const flowHome=(sec,line,homes)=>{
+    for(let k=line-1;k>=0;k--){
+      const prev=layoutOf(sec,k);if(!prev?.placed||!prev.tokens.length)continue;
+      const end=prev.tokens.at(-1).seconds,at=homes.findIndex(g=>finite(end)&&end>=g.start&&end<g.end);
+      return at<0?null:homes[at+1]||homes[at];
+    }
+    return null;
+  };
   const tokensOf=(sec,line)=>{
     const layout=layoutOf(sec,line);if(!layout)return null;
     const homes=projection.sections.find(s=>s.id===sec.id)?.groups||[];
@@ -145,7 +155,7 @@ function groupLanes(ctx,section,group,rep,bars){
     return {layout,tokens:layout.tokens.map((t,index)=>{
       const seconds=layout.placed?t.seconds:null;
       const timed=index<lead?leadRow:rowAt(seconds);
-      const owner=timed||(ctx.trueTiming&&finite(seconds)?everyGroup.find(g=>seconds>=g.start&&seconds<g.end):null)||homes[0];
+      const owner=timed||(ctx.trueTiming&&finite(seconds)?everyGroup.find(g=>seconds>=g.start&&seconds<g.end):null)||(layout.placed?null:flowHome(sec,line,homes))||homes[0];
       const sourcePass=owner?.passes.find(p=>finite(seconds)&&seconds>=p.start&&seconds<p.end)||owner?.passes[0];
       const mid=layout.placed?t.measureId:null;
       const shown=layout.placed&&finite(seconds)?mapToDisplay(measures,rep,sourcePass,seconds,mid):null;

@@ -1,6 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {createPracticeState,practiceAction,selectedPass,buildPracticeMarkers} from '../chordbuddy/web/practice-state.js';
 import {buildCompactChart} from '../chordbuddy/web/compact-chart.js';
+import {setAutoFold} from '../chordbuddy/web/compact-chart.js';
+setAutoFold(true);   // these tests cover folded repeats; Settings > Fold repeats automatically is off by default (fold-default.test.mjs)
 const fixture=()=>{const f=JSON.parse(readFileSync(new URL('./fixtures/compact-chart.json',import.meta.url)));return {...f,view:buildCompactChart(f.content,f.music)};};
 test('Reading pass then chord resolve the selected recorded occurrence; Edit never seeks',()=>{
  const {view}=fixture(),g=view.groups[0];let s=createPracticeState('s');let r=practiceAction(s,{type:'pass',groupId:g.id,passNumber:2},view,0);
