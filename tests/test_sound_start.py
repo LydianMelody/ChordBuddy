@@ -32,6 +32,39 @@ def test_noise_far_below_hearing_is_still_silence(tmp_path):
     assert sound_start(write_wav(tmp_path / 'hiss.wav', 0.0, 1.0, level=1e-5)) is None   # about -100 dB: nothing to hear
 
 
+def write_parts(path, parts):
+    """A WAV of (seconds, level) parts, each a steady tone; a level is the tone's loudness in dB (mean square)."""
+    frames = array.array('f')
+    i = 0
+    for seconds, db in parts:
+        amplitude = math.sqrt(2) * 10 ** (db / 20)
+        for _ in range(int(seconds * RATE)):
+            value = amplitude * math.sin(2 * math.pi * 440 * i / RATE)
+            frames.extend((value, value))
+            i += 1
+    data = frames.tobytes()
+    header = b'RIFF' + struct.pack('<I', 36 + len(data)) + b'WAVE'
+    header += b'fmt ' + struct.pack('<IHHIIHH', 16, 3, 2, RATE, RATE * 8, 8, 32)
+    path.write_bytes(header + b'data' + struct.pack('<I', len(data)) + data)
+    return path
+
+
+def test_quiet_hiss_before_the_music_is_silence_too(tmp_path):
+    # Miraculum: about -45 dB of hiss for 0.24 s, then the music at about -20 dB
+    assert sound_start(write_parts(tmp_path / 'a.wav', [(0.24, -45), (1.0, -20)])) == 0.24
+
+
+def test_a_quiet_opening_without_a_jump_is_music(tmp_path):
+    # the same quiet level all along, or a slow build in small steps: the music starts at 0
+    assert sound_start(write_parts(tmp_path / 'a.wav', [(1.5, -45)])) == 0.0
+    steps = [(0.1, -45 + 2 * k) for k in range(10)] + [(0.5, -25)]
+    assert sound_start(write_parts(tmp_path / 'b.wav', steps)) == 0.0
+    # a jump after the first second is a part of the song, not the end of an opening hiss
+    assert sound_start(write_parts(tmp_path / 'c.wav', [(1.2, -45), (0.5, -20)])) == 0.0
+    # a loud opening is never taken for hiss
+    assert sound_start(write_parts(tmp_path / 'd.wav', [(0.2, -30), (0.5, -10)])) == 0.0
+
+
 def test_unreadable_or_silent_recordings_tell_nothing(tmp_path):
     assert sound_start(tmp_path / 'missing.wav') is None
     (tmp_path / 'junk.wav').write_bytes(b'not a wav')
