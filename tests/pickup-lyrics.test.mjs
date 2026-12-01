@@ -247,7 +247,7 @@ test('Timing: the first word of pass 2’s line can be dragged onto the end of p
   assert.deepEqual([saved.words[0].measure_id,saved.words[0].beat],['m1',3]);   // bar 2, the end of pass 1 (not bar 4)
 });
 
-test('a word of pass 2’s line sung in pass 1 is drawn in pass 1’s lane with true timing, and at the start of its own lane line by line', () => {
+test('a word of pass 2’s line sung in pass 1 is drawn in pass 1’s lane with true timing; line by line it stays in its own line’s lane, at the place it is sung', () => {
   const f=twoPassChart();f.content=placeWord(f.content,'v',1,0,'m1',3,measures(f));
   const verse=model=>model.sections.find(x=>x.id==='v').groups[0];
   const sung=verse(buildChartModel(f.content,f.music,{trueTiming:true})),line=verse(buildChartModel(f.content,f.music));
@@ -255,7 +255,7 @@ test('a word of pass 2’s line sung in pass 1 is drawn in pass 1’s lane with 
   assert.equal(laneOf(sung,'three').passNumber,1);assert.equal(laneOf(sung,'four').passNumber,2);
   assert.equal(laneOf(sung,'three').tokens.find(t=>t.text==='three').measureId,'m1');
   assert.equal(laneOf(line,'three'),laneOf(line,'four'));assert.equal(laneOf(line,'four').passNumber,2);
-  assert.equal(laneOf(line,'three').tokens.find(t=>t.text==='three').displaySeconds,0);   // the start of the row
+  assert.equal(laneOf(line,'three').tokens.find(t=>t.text==='three').displaySeconds,laneOf(sung,'three').tokens.find(t=>t.text==='three').displaySeconds,'where it is sung; the chart draws it on pass 1’s line');
 });
 
 test('renaming a section keeps the pickup that the next section’s line sings in its last bar', () => {

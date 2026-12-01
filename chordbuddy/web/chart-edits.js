@@ -129,10 +129,10 @@ function cutWord({content,sectionId,line,offset}){
   const text=String(section.lyrics??'').split('\n')[line];
   if(text===undefined)throw Error('Choose an existing lyric line.');
   const chars=Array.from(text),letter=c=>!!c&&/[\p{L}\p{M}\p{N}]/u.test(c);
-  if(chars[offset-1]===SPLIT){chars.splice(offset-1,1);return {candidate:updateLyricLine(content,sectionId,line,chars.join('')),label:'Join syllables'};}
+  if(chars[offset-1]===SPLIT){chars.splice(offset-1,1);return {candidate:updateLyricLine(content,sectionId,line,chars.join('')),label:'Join a sliced word'};}
   if(!letter(chars[offset-1])||!letter(chars[offset]))throw Error('A word can only be cut between two letters.');
   chars.splice(offset,0,SPLIT);
-  return {candidate:updateLyricLine(content,sectionId,line,chars.join('')),label:'Cut into syllables'};
+  return {candidate:updateLyricLine(content,sectionId,line,chars.join('')),label:'Slice a word'};
 }
 
 // Where the chart ends: the time of a barline (seconds in the recording, so a new tempo grid keeps it), or null to end where the music

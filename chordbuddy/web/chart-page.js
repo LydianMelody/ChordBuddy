@@ -2,9 +2,13 @@
 //   Play (V)    a click plays from there: any chord, word, bar number or section name.
 //   Edit (E)    a click edits what is written. The chords of a row (type them like words), its lyrics, a section name; the strip above a
 //               line to start a new section at that bar, the strip above a section to join it to the one before; a barline to join two
-//               bars, a beat to split a bar there; a repeat count (×4) to regroup the repeat, as in Timing.
-//   Timing (T)  the same chart drawn true to time. Drag a word or a chord to another beat, click a pin to let a word go, click a repeat
-//               count to regroup it, the top edge of a word to cut it into syllables (the small dot a cut leaves joins them again); Fold a repeat (or Shift+click two bar numbers) folds a part that repeats. A click still plays.
+//               bars, a beat to split a bar there.
+//   Timing (T)  the same chart drawn true to time. Drag a word or a chord to another beat, click a pin to let a word go. A click still plays.
+//   Slice (S)   a click between two letters of a word cuts it there, so each piece can be timed on its own note; the small dot a cut
+//               leaves joins the pieces again.
+//   Repeats (X) the bars that play the same chords again are tinted; a click writes them once with repeat signs and a count (×2).
+//               Bars written as a repeat are tinted darker: a click groups them another way or writes them out. The first and last bar
+//               number clicked choose the bars by hand. Nothing is written as a repeat unless it is chosen here.
 //   Cue (Q)     a click on a chord writes a short note above it for that moment ("pick scratch"), in its own lane; the chord is left alone
 //               (chart-cues.js). A click on a cue retypes it.
 // Esc puts the tool down (back to Play). The keys help on top of any tool: Ctrl swaps Play and Edit while it is held, and holding Shift
@@ -21,7 +25,7 @@ import {chartSlivers} from './section-slivers.js';
 import {addressAtSeconds} from './musical-grid.js';
 import {addChartChord,deleteChartChord,editChartChord,validateChart} from './editor.js';
 import {spellChord,unspellChord,chartMoved,shownKey,songKeyForSpelling,spellingSignature} from './spelling.js';
-import {applyCompactFold,applyCompactRange,compactRangeChoices,compactEditTargets,compactFoldChoices,compactJumpTargets,hasCompactPreferences,resetCompactPreferences,autoFoldOn} from './compact-chart.js';
+import {applyCompactFold,applyCompactRange,compactRangeChoices,compactEditTargets,compactFoldChoices,compactJumpTargets,hasCompactPreferences,resetCompactPreferences,suggestRepeats,writeOutRepeat} from './compact-chart.js';
 import {planPageEdit} from './chart-edits.js';
 import {copyTargets,copyGroup,copySectionLyrics,chordCopyTargets,copySectionChords} from './chart-copy.js';
 import {applyRows} from './row-layout.js';
@@ -55,15 +59,16 @@ const ZONES={
   beat:{title:'Split the bar',art:'barlines',tip:'Start a new bar on this beat.'},
   word:{title:'Move in time',art:'words',tip:'Drag the word onto a beat to pin it there. The other words between pins spread out on their own.'},
   chord:{title:'Move in time',art:'words',tip:'Drag the chord to start on another beat. The chord before it holds on until then.'},
-  fold:{title:'Fold a repeat',art:'repeat',tip:'Click the first and last bar of a part that repeats, then choose how it folds: 2 bars ×4, 4 bars ×2, or written out.'},
-  regroup:{title:'Regroup the repeat',art:'repeat',tip:'Choose how this repeating part is grouped, or write it out in full.'},
+  fold:{title:'Choose the bars yourself',art:'repeat',tip:'Click the bar number where the repeated chords start, then the one where they end, and choose how to write them: 4 bars ×2, 2 bars ×4, and so on.'},
+  band:{title:'Write as a repeat',art:'repeat',tip:'These bars play the same chords again. Click to write them once with repeat signs and a count, like G C D C (×2).'},
+  regroup:{title:'Change this repeat',art:'repeat',tip:'Group this repeat another way (4 bars ×2 or 2 bars ×4, say), or remove the repeat so every bar is written out again.'},
   cue:{title:'Write a cue',art:'cue',tip:'Type a short note for this moment, like “pick scratch” or “count-in”. It sits above the chord and leaves the chord as it is.'},
-  syllable:{title:'Cut into syllables',art:'syllable',tip:'Cut the word here, between two letters, so each part can be dragged onto its own beat (to-ge-ther). The word still reads whole on screen, and no dash is added.'},
-  unsplit:{title:'Join the syllables',art:'unsplit',tip:'This small dot is where the word was cut into syllables. Click it to join the two parts back into one word.'},
+  syllable:{title:'Slice the word',art:'syllable',tip:'Click between two letters to cut the word there, so each piece can be sung on its own note (de-sire, or yeaaa-aah). The word still reads whole, and no dash is added.'},
+  unsplit:{title:'Join the pieces',art:'unsplit',tip:'This small dot is where the word was cut. Click it to join the two pieces back into one word.'},
   end:{title:'Move the end',art:'end',tip:'Drag the end of the chart back onto an earlier barline to leave out the last bars, like a chord ringing out. The recording still plays to the end. Drag it out again to bring them back.'},
   cueEdit:{title:'Retype the cue',art:'cue',tip:'Change the words of this cue, or empty it to remove it.'},
 };
-// acts: 'edit', 'time' or 'fold', when the place only does this while the chart does (its data-acts, tooltips.js)
+// acts: 'edit', 'time', 'fold' (the Repeats tool) or 'slice', when the place only does this while the chart does (its data-acts, tooltips.js)
 function zone(node,name,acts){
   const z=ZONES[name];node.dataset.tipTitle=z.title;node.dataset.tip=z.tip;node.dataset.tipArt=TOOL_ART[z.art]||'';
   if(acts)node.dataset.tipActs=acts;
@@ -95,15 +100,17 @@ export function alignChords(before,after){
 }
 
 export function mountChartPage(root,handlers={}){
-  const fixing={a:null,b:null};                      // the bars picked to fold a repeat (Fold a repeat, or Shift+click on bar numbers)
+  const fixing={a:null,b:null};                      // the Repeats tool: the first and last bar numbers clicked, to write those bars as a repeat
   let fixSel={ids:new Set()},foldGroup=null;
+  // The Repeats tool: the stretches that play the same chords again (suggestRepeats), each bar's place in one (by its measure), and the one clicked.
+  let bands=[],bandOf=new Map(),repeatPick=null;
   let data=null,model=null,key=null,mode='nav',scope='occurrence',wordView='line',snapping=true,zoom=DEFAULT_ZOOM,draft=null,saving=false,last=null;
   let editing=null;                                  // the one row being typed into: {groupId, kind:'chords'|'words', focus}
   let finalBar=null;                                 // the chart's last bar: its end cap moves the end of the chart
   // Timing: the pass whose words are being placed ({groupId, pass}, set by clicking a word). Its melody is drawn strongest, whatever the
   // playhead is playing, so a word is always lined up against its own notes. It stays until another word is clicked or Timing is left.
   let positioning=null;
-  const held={ctrl:false,shift:false};let tool='play',folding=false,shiftTimer=null;   // folding: Fold a repeat was pressed, so bar numbers pick
+  const held={ctrl:false,shift:false};let tool='play',shiftTimer=null;
   const targetPass={},seekPass={};let pendingName=null;
   let refs={chunks:[],groups:[],sections:[],lanes:[],words:[],chords:[],slots:[],editors:[],repeats:[],cues:[]},occById=new Map(),cueMap=new Map();
   // The note bar and the status line live outside the chart (the app hands in elements for them); on its own the page makes its own.
@@ -122,9 +129,9 @@ export function mountChartPage(root,handlers={}){
     getData:()=>data,getModel:()=>model,getSnap:()=>snapping?autoSnap(zoom):'free',getZoom:()=>zoom,get refs(){return refs;},
     editBars:handlers.onBarEdit?change=>Promise.resolve(handlers.onBarEdit(change)).catch(e=>fail(e)):null,commit:(candidate,label)=>commitPlain(candidate,label),fail:e=>fail(e),say:text=>{message.textContent=text;},blocked:()=>blocked(),rerender:()=>render(),
     seek:(seconds,g,pass)=>{if(g&&pass)seekPass[g.id]=pass;seek(seconds);},seekChunk:(g,chunk)=>seekChunk(g,chunk),moveChord:(g,chunk,address)=>moveChord(g,chunk,address),splitZone:(n,g,bar)=>barZones(n,g,bar,true),
-    pickBar:(g,bar)=>pickBar(g,bar),picked:id=>fixSel.ids.has(id),regroup:g=>openFold(g),zone,dragEnded:()=>refreshView(),
+    zone,dragEnded:()=>refreshView(),
     cuesAt:key=>cueMap.get(key)||[],
-    isTime:e=>isTime(e),isEdit:e=>isEdit(e),folding:()=>folding||!!fixing.a,    // once a bar is picked, the next click picks too
+    isTime:e=>isTime(e),isEdit:e=>isEdit(e),
     positioning:(g,pass)=>{positioning={groupId:g.id,pass:pass||1};last=null;if(data?.transport)updatePlayback(data.transport);},
   });
   const notify=()=>handlers.onDraftChange?.({draft:!!draft?.dirty,saving,failed:!!draft?.failed});
@@ -155,9 +162,10 @@ export function mountChartPage(root,handlers={}){
   const isEdit=e=>(tool==='edit')!==!!e?.ctrlKey;
   const isCue=e=>tool==='cue'&&!e?.ctrlKey;              // Ctrl over the Cue tool edits, as it does over Play
   const isTime=e=>tool==='timing'||!!e?.shiftKey;
+  const inTool=(name,e)=>tool===name&&!e?.ctrlKey&&mode!=='timing';   // Slice and Repeats work on the chart as written; Ctrl still edits
   // What the chart does now, for the styles and the tooltips: edit (the Edit tool, or Ctrl over another), time (drawn in time), fold.
   function paintActs(){
-    root.dataset.acts=[(tool==='edit')!==held.ctrl&&'edit',mode==='timing'&&'time',(folding||fixing.a)&&'fold',tool==='cue'&&!held.ctrl&&'cue'].filter(Boolean).join(' ');
+    root.dataset.acts=[(tool==='edit')!==held.ctrl&&'edit',mode==='timing'&&'time',tool==='repeats'&&!held.ctrl&&mode!=='timing'&&'fold',tool==='slice'&&!held.ctrl&&mode!=='timing'&&'slice',tool==='cue'&&!held.ctrl&&'cue'].filter(Boolean).join(' ');
     root.dataset.tool=tool;
   }
   // Switching to or from the chart in time keeps the playhead where it was on screen (keepPlayhead), not the top row.
@@ -165,7 +173,7 @@ export function mountChartPage(root,handlers={}){
     paintActs();
     const wanted=tool==='timing'||held.shift?'timing':'nav';
     if(wanted===mode||timing.isDragging()||draft?.dirty||saving||editing)return;
-    mode=wanted;foldGroup=null;if(mode!=='timing'){folding=false;fixing.a=fixing.b=null;}
+    mode=wanted;foldGroup=null;repeatPick=null;fixing.a=fixing.b=null;
     keepPlayhead(render);paintActs();handlers.onModeChange?.(mode);
   }
   function keyDown(e){
@@ -211,18 +219,34 @@ export function mountChartPage(root,handlers={}){
     if(chunk.continued&&!isNoChordLabel(chunk.label)){const held='Still holding '+spellChord(chunk.label,chunk.start);b.title=held;b.setAttribute('aria-label',held);}
     if(isNoChordLabel(chunk.label)){const r=restSymbols(chunk,bar);if(r){b.append(el('span','rest-glyph',r.glyphs));b.setAttribute('aria-label',r.name);b.title=r.name;}}
     zone(b,'chords','edit');
-    b.onclick=e=>{if(isCue(e))startCue(g,chunk);else if(isEdit(e))startChords(g,chunk);else seekChunk(g,chunk);};
+    b.onclick=e=>{if(isCue(e))startCue(g,chunk);else if(isEdit(e))startChords(g,chunk);else if(!inTool('repeats',e))seekChunk(g,chunk);};   // with Repeats, the click goes on to the bar
     holder.append(b);
-    if(chunk.repeat>1){const r=el('span','repeat','(×'+chunk.repeat+')');r.setAttribute('aria-label','Played '+chunk.repeat+' times');zone(r,'regroup','edit');   // with the Edit tool, choose how the repeat folds (as in Timing)
-      r.onclick=e=>{if(isEdit(e)){e.stopPropagation?.();openFold(g);}};holder.append(r);refs.repeats.push({node:r,chunk,group:g,text:r.textContent});}
+    if(chunk.repeat>1){const r=el('span','repeat','(×'+chunk.repeat+')');r.setAttribute('aria-label','Played '+chunk.repeat+' times');zone(r,'regroup','fold');   // with the Repeats tool, change how it is written
+      r.onclick=e=>{if(inTool('repeats',e)){e.stopPropagation?.();openFold(g);}};holder.append(r);refs.repeats.push({node:r,chunk,group:g,text:r.textContent});}
     refs.chords.push({node:b,chunk,group:g});return holder;
   }
   // Lyric lines whose words in a chunk follow one another in time share one line of text (the words in the order they are sung); only lines that
   // really overlap in time (another pass, say) get a line each. So a pickup of the next line, or a line sung right after another, sits on the same
   // baseline instead of dropping to a line of its own. A line with nothing in the chunk draws nothing, unless nothing else is there.
+  // A repeated row has one line of words per pass: every word sung in that pass, whichever typed line it comes from, in the order sung.
+  // Every chunk draws one line per pass (empty or not), so the lines of a pass stay level across the row.
   function laneSlots(g,chunk){
     const skip=new Set(),extra=new Map();
-    if(g.passCount>1)return {skip,extra};
+    if(g.passCount>1){
+      const host=new Map();
+      g.lanes.forEach((lane,i)=>{
+        if(lane.flow)return;
+        if(!host.has(lane.passNumber)){host.set(lane.passNumber,i);extra.set(i,[]);}else skip.add(i);
+      });
+      // each word goes on the line of the pass it is sung in ("But we" at the end of pass 1 leads into pass 2's line, but is heard in pass 1)
+      g.lanes.forEach((lane,i)=>{
+        if(lane.flow)return;
+        for(const t of chunk.lanes[i]||[])extra.get(host.get(t.passNumber)??host.get(lane.passNumber)).push(t);
+      });
+      const at=t=>finite(t.seconds)?t.seconds:finite(t.displaySeconds)?t.displaySeconds:Infinity;
+      for(const tokens of extra.values())tokens.sort((a,b)=>at(a)-at(b));   // a stable sort: words with no time keep their typed order
+      return {skip,extra};
+    }
     let host=-1,tokens=[],last=-Infinity;
     const close=()=>{if(host>=0&&tokens.length)extra.set(host,tokens);};
     g.lanes.forEach((lane,i)=>{
@@ -249,19 +273,76 @@ export function mountChartPage(root,handlers={}){
     tokens.forEach((t,i)=>{
       const w=el('span','w',shownPiece(t.text)+(i<tokens.length-1&&!joinsNext(t.text)?' ':''));
       w.dataset.line=String(t.line);w.dataset.offset=String(t.offset);
-      w.onclick=e=>{if(isEdit(e))return;if(finite(t.seconds)){seekPass[g.id]=t.passNumber;seek(t.seconds);}};
-      if(t.text.endsWith(SPLIT)){w.classList.add('cut');w.append(el('span','split-mark'));}   // a word cut into syllables (Timing tool): a small dot, nothing in the words
+      w.onclick=e=>{if(isEdit(e)||inTool('repeats',e))return;if(inTool('slice',e)){e.stopPropagation?.();sliceAt(w,t,e);return;}if(finite(t.seconds)){seekPass[g.id]=t.passNumber;seek(t.seconds);}};
+      if(t.text.endsWith(SPLIT)){w.classList.add('cut');const mark=zone(el('span','split-mark'),'unsplit','slice');w.append(mark);   // a word cut with the Slice tool: a small dot, nothing in the words
+        mark.onclick=e=>{if(!inTool('slice',e))return;e.stopPropagation?.();slice(t,Array.from(t.text).length);};}
+      if(tool==='slice')sliceable(w,t);
       refs.words.push({node:w,token:t,group:g,lane});slot.append(w);
     });
     return holder;
+  }
+  // ---------------- the Slice tool: cut a word between two letters, or join it again at its dot ----------------
+  // The place between two letters nearest the pointer, in characters from the start of the word (0 when there is none), and its x.
+  const isLetter=c=>/[\p{L}\p{M}\p{N}]/u.test(c||'');
+  function cutPlace(w,t,x){
+    const text=w.firstChild,pieces=Array.from(shownPiece(t.text));if(text?.nodeType!==3||typeof document?.createRange!=='function')return null;
+    const xAt=units=>{const r=document.createRange();r.setStart(text,units);r.setEnd(text,units);return r.getBoundingClientRect().left;};
+    let best=null,units=0;
+    pieces.forEach((c,k)=>{units+=c.length;if(k===pieces.length-1||!isLetter(c)||!isLetter(pieces[k+1]))return;const at=xAt(units),d=Math.abs(at-x);if(!best||d<best.d)best={k:k+1,x:at,d};});
+    return best;
+  }
+  function sliceable(w,t){
+    zone(w,'syllable','slice');
+    w.onpointermove=e=>{if(!inTool('slice',e)){w.classList.remove('aim');return;}const at=cutPlace(w,t,e.clientX);w.classList.toggle('aim',!!at);if(at)w.style.setProperty('--cut-x',(at.x-w.getBoundingClientRect().left)+'px');};
+    w.onpointerleave=()=>w.classList.remove('aim');
+  }
+  function sliceAt(w,t,e){const at=cutPlace(w,t,e.clientX);if(at)slice(t,at.k);else message.textContent='A word can only be cut between two letters.';}
+  async function slice(t,at){
+    if(blocked())return;
+    try{const plan=planPageEdit.cutWord({content:data.content,sectionId:t.sectionId,line:t.line,offset:t.offset+at});await commitPlain(plan.candidate,plan.label);}catch(e){fail(e);}
   }
   function renderChunk(g,bar,chunk,edit){
     const node=el('span','chunk'),cell={node,group:g,chunk};node.dataset.chunk=chunk.key;
     node.append(renderCueLane(g,chunk));
     const chord=renderChord(g,bar,chunk);node.append(chord);
     if(edit?.kind==='chords')chord.classList.add('held');                 // while the row's chords are typed, its line lies over them
-    if(edit?.kind!=='words'){const plan=laneSlots(g,chunk);g.lanes.forEach((lane,i)=>{if(!plan.skip.has(i))node.append(renderLaneSlot(g,bar,chunk,lane,i,bar===g.bars[0]&&chunk===bar.chunks[0],plan.extra.get(i)||null));});}
+    if(edit?.kind!=='words'&&!typedWords()){const plan=laneSlots(g,chunk);g.lanes.forEach((lane,i)=>{if(!plan.skip.has(i))node.append(renderLaneSlot(g,bar,chunk,lane,i,bar===g.bars[0]&&chunk===bar.chunks[0],plan.extra.get(i)||null));});}
     refs.chunks.push(cell);return node;
+  }
+  // ---------------- Line by line: the words as typed, one line under each line of bars ----------------
+  // Line by line, the words are not spread out under the chords they are sung on (True timing does that): each line of bars has the words
+  // sung in it underneath, as one line of plain typed text per pass (or per line of lyrics that overlaps another), crossing barlines.
+  // Each bar remembers its words (by the lane they are drawn on); after the bars are laid out in lines, every line gets its words.
+  const typedWords=()=>wordView==='line'&&mode!=='timing';
+  function barWords(g,bar){
+    const words=new Map();
+    for(const chunk of bar.chunks){
+      const plan=laneSlots(g,chunk);
+      g.lanes.forEach((lane,i)=>{if(lane.flow||plan.skip.has(i))return;const tokens=plan.extra.get(i)||chunk.lanes[i]||[];if(!words.has(i))words.set(i,[]);words.get(i).push(...tokens);});
+    }
+    return words;
+  }
+  function placeRowWords(entry){
+    const {model:g,bars}=entry;if(!bars||!entry.barNodes)return;
+    for(const n of entry.lineWords||[])n.remove?.();
+    if(entry.wordRefs){const gone=new Set(entry.wordRefs);refs.words=refs.words.filter(r=>!gone.has(r));refs.slots=refs.slots.filter(r=>!gone.has(r));refs.lanes=refs.lanes.filter(r=>!gone.has(r));}
+    entry.lineWords=[];
+    const before={words:refs.words.length,slots:refs.slots.length,lanes:refs.lanes.length};
+    // the lines of bars, as the layout broke them (no layout yet: one line)
+    const lines=[[]];
+    for(const n of entry.barNodes){lines.at(-1).push(n);if(n.classList?.contains?.('row-end')||String(n.className).split(' ').includes('row-end'))lines.push([]);}
+    if(!lines.at(-1).length)lines.pop();
+    lines.forEach((nodes,k)=>{
+      const words=new Map();
+      for(const n of nodes)for(const [i,tokens] of n._words||[]){if(!words.has(i))words.set(i,[]);words.get(i).push(...tokens);}
+      const shown=[...words.keys()].sort((a,b)=>a-b).filter(i=>g.passCount>1||words.get(i).length);
+      if(!shown.some(i=>words.get(i).length))return;
+      const box=el('div','line-words');
+      for(const i of shown)box.append(renderLaneSlot(g,null,null,g.lanes[i],i,k===0,words.get(i)));
+      const last=nodes.at(-1);if(typeof last.after==='function')last.after(box);else bars.append(box);
+      entry.lineWords.push(box);
+    });
+    entry.wordRefs=[...refs.words.slice(before.words),...refs.slots.slice(before.slots),...refs.lanes.slice(before.lanes)];
   }
   // The Edit tool's places on a bar: the strip above it starts a new section there, its barline joins it to the bar before, a beat splits it.
   function barZones(n,g,bar,splitOnly=false){
@@ -285,16 +366,52 @@ export function mountChartPage(root,handlers={}){
   function renderBar(g,bar,index,edit){
     const n=el('div','bar'+(index===g.bars.length-1?' last':'')+(bar.pastEnd?' past-end':''));n.dataset.bar=bar.id;n._bar={g,bar};
     const no=el('span','bar-no',String(bar.number));no.title='Jump to bar '+bar.number;
-    no.onclick=e=>{if(isEdit(e))return;const o=g.bars&&occurrenceFor(g.id,bar.chunks[0]?.slotId,passForSeek(g));seek(o?.start??bar.start);};
+    no.onclick=e=>{if(isEdit(e))return;if(inTool('repeats',e)){e.stopPropagation?.();pickBar(g,bar);return;}const o=g.bars&&occurrenceFor(g.id,bar.chunks[0]?.slotId,passForSeek(g));seek(o?.start??bar.start);};
+    if(tool==='repeats')zone(no,'fold','fold');
     n.append(no);
+    if(tool==='repeats'&&mode!=='timing')tintRepeat(n,g,bar,index);
     // A bar that is shorter or longer than the usual one says so, informally; a real change of meter keeps its signature.
     if(bar.odd)n.append(el('span','bar-meter odd',beatsLabel(bar.beatCount)));
     else if(bar.meterChange&&bar.meter)n.append(el('span','bar-meter',bar.meter.join('/')));
     if(!edit)barZones(n,g,bar);
     for(const chunk of bar.chunks)n.append(renderChunk(g,bar,chunk,edit));
-    if(!bar.chunks.length&&edit?.kind!=='words')for(const [i,lane] of g.lanes.entries())if(!lane.pickup)n.append(renderLaneSlot(g,bar,{key:null,slotId:null,lanes:{}},lane,i,false));
+    if(typedWords()){if(edit?.kind!=='words')n._words=barWords(g,bar);}
+    else if(!bar.chunks.length&&edit?.kind!=='words')for(const [i,lane] of g.lanes.entries())if(!lane.pickup)n.append(renderLaneSlot(g,bar,{key:null,slotId:null,lanes:{}},lane,i,false));
     if(bar===finalBar){n.classList.add('final');n.append(endCap());}
     return n;
+  }
+  // ---------------- the Repeats tool: tint the bars that play the same chords again ----------------
+  // A stretch you could write as a repeat is tinted (neighbouring ones in two shades, so where one ends shows), with how it would be written
+  // on its first bar; a stretch written as a repeat already is tinted darker. A click on either shows the choices in the note bar.
+  // Once a stretch is clicked, its label turns into the "Write as …" buttons themselves, right above the bars they write (slowly
+  // swelling, so the eye finds them); the line under the chart only says what the stretch is.
+  function tintRepeat(n,g,bar,index){
+    const id=bar.measure?.id;
+    if(fixSel.ids.has(id))n.classList.add('rep-picked');
+    if(fixSel.info?.measureIds?.[0]===id)n.append(choiceButtons(pickChoices()));
+    if(g.passCount>1){
+      n.classList.add('rep-band','rep-written');if(foldGroup===g.id)n.classList.add('band-on');
+      if(index===0)n.classList.add('band-start');if(index===g.bars.length-1)n.classList.add('band-end');
+      zone(n,'regroup','fold');n.onclick=e=>{if(inTool('repeats',e))openFold(g);};
+      if(index===0&&foldGroup===g.id)n.append(choiceButtons(foldChoices()));
+      return;
+    }
+    const at=bandOf.get(id);if(!at)return;
+    const {band,first,last}=at;
+    n.classList.add('rep-band',band.index%2?'band-b':'band-a');if(repeatPick===band)n.classList.add('band-on');if(first)n.classList.add('band-start');if(last)n.classList.add('band-end');
+    zone(n,'band','fold');n.onclick=e=>{if(inTool('repeats',e)){repeatPick=band;fixing.a=fixing.b=null;foldGroup=null;keepPlace(render);}};
+    if(!first)return;
+    if(repeatPick===band)n.append(choiceButtons(bandChoices()));
+    else{const label=el('span','rep-label',band.unit+(band.unit===1?' bar':' bars')+' ×'+band.count);label.setAttribute('aria-hidden','true');n.append(label);}
+  }
+  function choiceButtons(choices){
+    const box=el('span','rep-choices');
+    for(const c of choices){
+      const b=el('button','fix-choice rep-choice'+(c.plain?' plain':''),c.text);b.type='button';
+      b.onclick=e=>{e?.stopPropagation?.();c.run();};b.onpointerdown=e=>e?.stopPropagation?.();
+      box.append(b);
+    }
+    return box;
   }
   // ---------------- the end of the chart ----------------
   // The last bar ends with a final barline (thin, then thick). In the Edit tool it is a handle: drag it onto another barline and the chart
@@ -354,7 +471,7 @@ export function mountChartPage(root,handlers={}){
     if(mode==='timing')return timing.renderGroup(section,g);
     const edit=editing?.groupId===g.id?editing:null;
     const row=el('div','row'+(g.lanes.length?' has-lyrics':'')+(edit?' editing':'')),bars=el('div','bars');row.dataset.group=g.id;
-    g.model=g;refs.groups.push({node:row,model:g});
+    g.model=g;const entry={node:row,model:g};refs.groups.push(entry);
     if(edit&&g.passCount>1){
       const pick=el('span','pass-pick');pick.title=edit.kind==='cue'?'Which pass a new cue goes on':'Which pass your chord changes apply to';
       for(let p=1;p<=g.passCount;p++){const s=el('button','',String(p));s.type='button';s.dataset.pass=String(p);s.onclick=()=>{targetPass[g.id]=p;paintTargets();};pick.append(s);}
@@ -367,6 +484,7 @@ export function mountChartPage(root,handlers={}){
       if(g.repeat>1){if(i===0){node.classList.add('rep-start');node.append(repeatSign('start'));}if(i===g.bars.length-1){node.classList.add('rep-end');node.append(repeatSign('end'));}}
       bars.append(node);
     });
+    if(typedWords()&&edit?.kind!=='words'){entry.bars=bars;entry.barNodes=bars.children.slice?bars.children.slice():[...bars.children];placeRowWords(entry);}
     // lyric lines that were never placed on the chart: plain text with a way to put them on this row
     if(edit?.kind!=='words')for(const lane of g.lanes.filter(l=>l.flow)){
       const flow=el('div','flow-line'),text=el('span','flow-text',lane.tokens.map(t=>t.text).join(' ')||lane.text);
@@ -393,18 +511,22 @@ export function mountChartPage(root,handlers={}){
     renderRail(dock,{groups:[CHART_TOOLS.filter(name=>!locked(name))],active:tool,onPick:name=>api.setTool(name)});
     const controls=el('div','tool-controls'),lines=[];
     if(fixing.a)fillRepeatHint(controls,lines);
-    else if(folding)lines.push('Click the bar number where a part that repeats starts');
+    else if(repeatPick)fillBandChoices(controls,lines);
     else if(foldGroup)fillFoldChoices(controls,lines);
-    statusHost.replaceChildren(...(lines.length?[el('span','status-hint',lines.join(' · '))]:[]));
-    if(fixing.a||folding||foldGroup||tool!=='play'){
-      const back=el('button','tool-put-down');back.type='button';back.innerHTML='<kbd>Esc</kbd> '+(fixing.a||folding||foldGroup?'cancel':'back to Play');back.onclick=()=>api.handleKey({key:'Escape'});statusHost.append(back);
+    else if(tool==='repeats'&&mode!=='timing')lines.push(bands.length?'Tinted bars play the same chords again: click them to write them as a repeat. To choose the bars yourself, click the first and last bar number':'No bars here play the same chords again exactly. To choose bars yourself, click the first and last bar number');
+    else if(tool==='slice'&&mode!=='timing')lines.push('Click between two letters of a word to cut it there; click the small dot in a cut word to join it again');
+    // the Repeats tool's choices go in the line under the chart, right after what they are about (the toolbar above has no room)
+    statusHost.replaceChildren(...(lines.length?[el('span','status-hint',lines.join(' · '))]:[]),...(controls.children.length?[controls]:[]));
+    const picking=fixing.a||repeatPick||foldGroup;
+    if(picking||tool!=='play'){
+      const back=el('button','tool-put-down');back.type='button';back.innerHTML='<kbd>Esc</kbd> '+(picking?'cancel':'back to Play');back.onclick=()=>api.handleKey({key:'Escape'});statusHost.append(back);
     }
     statusHost.append(message);
-    noteHost.replaceChildren(...(controls.children.length?[controls]:[]));
-    paintActs();handlers.onToolChange?.(tool);                         // the toolbar shows whether Fold a repeat is on
+    noteHost.replaceChildren();
+    paintActs();handlers.onToolChange?.(tool);
   }
 
-  // ---------------- Fold repeats by hand (Fold a repeat, then click bar numbers; or Shift+click them) ----------------
+  // ---------------- the Repeats tool: choose the bars yourself (click the first and last bar number) ----------------
   const barNumber=id=>{const m=model.measures.find(m=>m.id===id);return m?m.number-model.barOffset:'?';};
   const measureIndex=id=>model.measures.findIndex(m=>m.id===id);
   function pickBar(g,bar){
@@ -428,33 +550,46 @@ export function mountChartPage(root,handlers={}){
   // The steps go in the status line (`lines`), the choices and links in the bar above it (`controls`).
   function fillRepeatHint(controls,lines){
     const sel=fixSel;
-    if(!fixing.b)lines.push('Bar '+barNumber(fixing.a.start)+' picked. Click the last bar of the part to take in more, or choose above');
+    if(!fixing.b)lines.push('Bar '+barNumber(fixing.a.start)+' picked. Now click the bar number where the repeated chords end');
     if(sel.info){
       const info=sel.info;
       if(info?.measureIds){
         lines.push(info.length===1?'Bar '+barNumber(info.measureIds[0]):'Bars '+barNumber(info.measureIds[0])+'–'+barNumber(info.measureIds.at(-1))+' ('+info.length+' bars)');
         if(info.problem)lines.push(info.problem);
-        for(const choice of info.choices||[]){
-          const b=el('button','fix-choice'+(choice.expanded?' plain':''),choice.label);b.type='button';
-          b.onclick=()=>{try{const next=applyCompactRange(data.content,data.music,model.projection,sel.range.from,sel.range.to,choice);fixing.a=fixing.b=null;folding=false;commitPlain(next,choice.expanded?'Unfold repeat':'Fold repeat');}catch(e){fail(e);}};
-          controls.append(b);
-        }
+        if(pickChoices().length)lines.push('Choose how to write them above the first bar');
       }else if(info?.problem)lines.push(info.problem);
     }
     const again=el('button','fix-link','Start over');again.type='button';again.onclick=()=>{fixing.a=fixing.b=null;keepPlace(()=>render());};controls.append(again);
-    if(hasCompactPreferences(data.content)){const reset=el('button','fix-link','Reset all my repeat choices');reset.type='button';reset.onclick=()=>{fixing.a=fixing.b=null;commitPlain(resetCompactPreferences(data.content),'Reset repeat grouping');};controls.append(reset);}
+    if(hasCompactPreferences(data.content)){const reset=el('button','fix-link','Remove every repeat');reset.type='button';reset.onclick=()=>{fixing.a=fixing.b=null;commitPlain(resetCompactPreferences(data.content),'Remove every repeat');};controls.append(reset);}
   }
-  // Click a repeat count (in time): how that repeating part is grouped (2 bars x4, 4 bars x2, or written out).
-  function openFold(g){fixing.a=fixing.b=null;foldGroup=g.id;renderTools();}
+  // A tinted stretch that plays the same chords again: the ways it can be written as a repeat (4 bars ×2, 2 bars ×4 ...).
+  // The choices for the bars picked by hand (every bar is written out unless you choose otherwise).
+  function pickChoices(){
+    const sel=fixSel;if(!sel.info?.measureIds)return [];
+    return (sel.info.choices||[]).filter(c=>!c.expanded).map(choice=>({text:'Write as '+choice.label,run:()=>{try{const next=applyCompactRange(data.content,data.music,model.projection,sel.range.from,sel.range.to,choice);fixing.a=fixing.b=null;commitPlain(next,'Write as a repeat');}catch(e){fail(e);}}}));
+  }
+  const bandInfo=band=>{try{return compactRangeChoices(data.content,data.music,band.measureIds[0],band.measureIds.at(-1));}catch(e){return {problem:e.message,choices:[]};}};
+  function bandChoices(){
+    const band=repeatPick;if(!band)return [];
+    const from=band.measureIds[0],to=band.measureIds.at(-1);
+    return (bandInfo(band).choices||[]).filter(c=>!c.expanded).map(choice=>({text:'Write as '+choice.label,run:()=>{try{const next=applyCompactRange(data.content,data.music,model.projection,from,to,choice);repeatPick=null;commitPlain(next,'Write as a repeat');}catch(e){fail(e);}}}));
+  }
+  function fillBandChoices(controls,lines){
+    const band=repeatPick,from=band.measureIds[0],to=band.measureIds.at(-1),info=bandInfo(band);
+    lines.push('Bars '+barNumber(from)+'–'+barNumber(to)+' play the same chords '+band.count+' times');
+    if(bandChoices().length)lines.push('Choose how to write them above the first bar');
+    else if(info.problem)lines.push(info.problem);
+  }
+  // A repeat already written as one (its count, or its tinted bars): group it another way, or remove the repeat (every bar written out again).
+  function openFold(g){fixing.a=fixing.b=null;repeatPick=null;foldGroup=g.id;keepPlace(render);}
+  function foldChoices(){
+    const source=model.projection.groups.find(x=>x.id===foldGroup);if(!source)return [];
+    return compactFoldChoices(model.projection,source).filter(c=>!c.current).map(choice=>({text:choice.expanded?'Remove repeat':'Write as '+choice.label,plain:choice.expanded,run:()=>{try{foldGroup=null;commitPlain(choice.expanded?writeOutRepeat(data.content,source):applyCompactFold(data.content,data.music,model.projection,source,choice),choice.expanded?'Remove a repeat':'Group a repeat another way');}catch(e){fail(e);}}}));
+  }
   function fillFoldChoices(controls,lines){
-    const source=model.projection.groups.find(x=>x.id===foldGroup),choices=source?compactFoldChoices(model.projection,source):[];
-    if(choices.length<2){lines.push('This repeat can only be grouped one way.');return;}
-    lines.push('Choose how this repeating part is grouped');
-    for(const choice of choices){
-      const b=el('button','fix-choice'+(choice.current?' plain':''),choice.label);b.type='button';b.disabled=choice.current;
-      b.onclick=()=>{try{foldGroup=null;commitPlain(applyCompactFold(data.content,data.music,model.projection,source,choice),'Change repeat grouping');}catch(e){fail(e);}};
-      controls.append(b);
-    }
+    const source=model.projection.groups.find(x=>x.id===foldGroup);if(!source)return;
+    const all=compactFoldChoices(model.projection,source),current=all.find(c=>c.current),other=all.some(c=>!c.current&&!c.expanded);
+    lines.push('Written as '+(current?.label||'a repeat')+'. '+(other?'Group it another way or remove the repeat with the buttons above its first bar':'Remove the repeat with the button above its first bar'));
   }
   // Redrawing (a new view, zoom, a saved edit) keeps the row nearest the top of the view exactly where it was.
   function keepPlace(fn){
@@ -492,6 +627,13 @@ export function mountChartPage(root,handlers={}){
     notices.replaceChildren();for(const w of model.warnings)notices.append(el('p','chart-notice',w));
     for(const sliver of chartSlivers(data.content.sections,model.measures))notices.append(sliverNotice(sliver));
     fixSel=fixing.a?fixSelection():{ids:new Set()};
+    bands=[];bandOf=new Map();
+    if(tool==='repeats'&&mode!=='timing'){
+      let found=[];try{found=suggestRepeats(data.content,data.music);}catch{}
+      for(const r of found){const band={...r,index:bands.length};bands.push(band);r.measureIds.forEach((id,k)=>bandOf.set(id,{band,first:k===0,last:k===r.measureIds.length-1}));}
+      if(repeatPick)repeatPick=bands.find(b=>b.measureIds[0]===repeatPick.measureIds[0]&&b.measureIds.length===repeatPick.measureIds.length)||null;
+    }else repeatPick=null;
+    if(foldGroup&&!model.projection.groups.some(g=>g.id===foldGroup&&g.passes.length>1))foldGroup=null;
     cutTimes=cutPoints();
     renderTools();
     page.replaceChildren();
@@ -566,7 +708,9 @@ export function mountChartPage(root,handlers={}){
         row.style.width=(slots/perLine*100)+'%';
       }
     }
-    for(const entry of refs.groups){const bars=entry.node.querySelector?.('.bars');if(bars)applyRows(bars);}
+    for(const entry of refs.groups){const bars=entry.node.querySelector?.('.bars');if(!bars)continue;
+      if(entry.lineWords)for(const n of entry.lineWords)n.remove?.();   // measured without the word lines, which then go back under their line of bars
+      entry.lineWords=[];applyRows(bars);placeRowWords(entry);}
   }
   if(typeof ResizeObserver==='function'){
     let waiting=false,lastWidth=0;
@@ -1153,20 +1297,17 @@ export function mountChartPage(root,handlers={}){
   // ======================= public API =======================
   const api={
     getMode:()=>mode,getScope:()=>scope,getSnap:()=>snapping?autoSnap(zoom):'free',isSnapping:()=>snapping,
-    getTool:()=>tool,isFolding:()=>folding||!!fixing.a,
+    getTool:()=>tool,
     getKeys:()=>({...held}),
-    // play, edit, timing or cue (the rail, V E T Q, Esc for play). Refused while a line is being typed or saved.
+    // play, edit, timing, slice, repeats or cue (the rail, V E T S X Q, Esc for play). Refused while a line is being typed or saved.
     setTool(next){
       if(!CHART_TOOLS.includes(next)||next===tool||locked(next))return tool;
       if(blocked())return tool;
-      const wasEdit=tool==='edit';tool=next;folding=false;fixing.a=fixing.b=null;
-      if((tool==='timing')===(mode==='timing'))keepPlace(wasEdit!==(tool==='edit')&&mode!=='timing'?render:paintActs);   // the Edit tool also shows the bars just past the end      // the same view: only the Edit tool's word lines come and go
+      const was=tool;tool=next;fixing.a=fixing.b=null;repeatPick=null;foldGroup=null;
+      // the Edit tool also shows the bars just past the end, and Slice and Repeats change what words and bars do: those redraw
+      const redraw=mode!=='timing'&&[was,tool].some(t=>['edit','slice','repeats'].includes(t));
+      if((tool==='timing')===(mode==='timing'))keepPlace(redraw?render:paintActs);   // the Edit tool also shows the bars just past the end      // the same view: only the Edit tool's word lines come and go
       refreshView();renderTools();handlers.onToolChange?.(tool);return tool;
-    },
-    // Fold a repeat (in time): the next bar numbers clicked pick the part. Again to stop.
-    toggleFolding(){
-      if(mode!=='timing')return false;
-      folding=!(folding||fixing.a);fixing.a=fixing.b=null;foldGroup=null;paintActs();keepPlace(render);handlers.onToolChange?.(tool);return folding;
     },
     // The rail and its note are shared with the lead sheet: take them back when the chart is shown again.
     showTools(){if(data&&dock.dataset?.owner!=='chart')renderTools();},
@@ -1177,12 +1318,12 @@ export function mountChartPage(root,handlers={}){
       if(next==='timing')api.setTool('timing');else if(next==='nav'&&tool==='timing')api.setTool('play');
       return mode;
     },
-    // V, E, T and Q pick a tool; Esc drops a half-picked repeat, then puts the tool down. Returns true when the key was used.
+    // V, E, T, S, X and Q pick a tool; Esc drops a half-picked repeat, then puts the tool down. Returns true when the key was used.
     handleKey(event){
       const pick=!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.shiftKey&&String(event.key).length===1&&CHART_FOR_KEY[String(event.key).toUpperCase()];
       if(pick){api.setTool(pick);return true;}
       if(event.key!=='Escape')return false;
-      if(fixing.a||foldGroup||folding){fixing.a=fixing.b=null;foldGroup=null;folding=false;paintActs();keepPlace(render);handlers.onToolChange?.(tool);return true;}
+      if(fixing.a||foldGroup||repeatPick){fixing.a=fixing.b=null;foldGroup=null;repeatPick=null;paintActs();keepPlace(render);handlers.onToolChange?.(tool);return true;}
       if(tool!=='play'){api.setTool('play');return true;}
       return false;
     },
@@ -1202,7 +1343,7 @@ export function mountChartPage(root,handlers={}){
     updatePlayback,
     update(value){
       if(draft?.node&&draft.node.isConnected===false)draft=null;          // a line that is no longer on the page is not being typed in
-      const nextKey=JSON.stringify([value.documentId,value.revision,value.content,value.music,!!value.suggest,value.onsets?.length||0,value.onsets?.[0],value.melody?.length||0,value.key||null,value.waveform?.run??null,value.waveform?.duration??null,handlers.planNotes?.()||null,spellingSignature(),autoFoldOn()]);   // ...and a pitch or spelling change, or Fold repeats automatically   // the playing arrangement's notes redraw it too
+      const nextKey=JSON.stringify([value.documentId,value.revision,value.content,value.music,!!value.suggest,value.onsets?.length||0,value.onsets?.[0],value.melody?.length||0,value.key||null,value.waveform?.run??null,value.waveform?.duration??null,handlers.planNotes?.()||null,spellingSignature()]);   // ...and a pitch or spelling change   // the playing arrangement's notes redraw it too
       if(data?.documentId!==value.documentId){if(draft?.dirty)return;key=null;editing=null;fixing.a=fixing.b=null;foldGroup=null;for(const k of Object.keys(targetPass))delete targetPass[k];for(const k of Object.keys(seekPass))delete seekPass[k];}
       data=value;
       if(nextKey!==key&&!draft&&!saving){key=nextKey;render();}else updatePlayback(value.transport);

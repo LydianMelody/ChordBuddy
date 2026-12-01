@@ -1,14 +1,18 @@
 // The tools in the rails (chord chart, lead sheet, MIDI): names, wording, hand-drawn 32x32 icons, the little how-it-works pictures shown
 // in tooltips, and mouse cursors drawn from the same icons. Pure SVG, no assets. Colours come from the theme (--hl, --page, --a1).
-// The chord chart's three tools are here; the lead sheet adds its own (lead-tool-info.js). The other drawings (cut, glue, repeat,
+// The chord chart's tools are here; the lead sheet adds its own (lead-tool-info.js). The other drawings (cut, glue, repeat,
 // barlines) are the pictures and cursors of the places on the chart that the Edit and Timing tools work on.
 export const TOOLS={
   play:{label:'Play',key:'V',title:'Play from a click',
     body:'Click any chord, word, bar number or section name to play from there. Hold Ctrl to edit for one click instead.'},
   edit:{label:'Edit',key:'E',title:'Edit the chart',
-    body:'Click a chord row to retype its chords, under it to type the lyrics, or a section name to rename it. The strip above a line starts a new section there; a barline joins two bars, and a repeat count like (×4) chooses how that repeat is grouped. Drag the thick barline at the very end back to leave out the last bars. Hold Ctrl to play from a click instead.'},
+    body:'Click a chord row to retype its chords, under it to type the lyrics, or a section name to rename it. The strip above a line starts a new section there; a barline joins two bars. Drag the thick barline at the very end back to leave out the last bars. Hold Ctrl to play from a click instead.'},
   timing:{label:'Timing',key:'T',title:'Line lyrics and chords up in time',
-    body:'Draws the chart true to time, so you can drag lyrics and chords onto the beat and fold repeats. The top edge of a word cuts it into syllables, so each one can go on its own beat (a small dot marks the cut; click it to join them again). A click still plays from there. Holding Shift shows this until you let go.'},
+    body:'Draws the chart true to time, so you can drag lyrics and chords onto the beat. A click still plays from there. Holding Shift shows this until you let go.'},
+  slice:{label:'Slice',key:'S',title:'Slice a word',
+    body:'Click between two letters of a word to cut it there, so each piece can be sung on its own note (de-sire, or yeaaa-aah for a held word). The word still reads whole, with a small dot where it was cut. Click the dot to join the pieces again.'},
+  repeats:{label:'Repeats',key:'X',title:'Write repeats',
+    body:'Bars that play the same chords again are tinted. Click them to write them once with repeat signs and a count, like G C D C (×2); bars already written that way are tinted darker, and a click removes the repeat or groups them another way. To choose the bars yourself, click the first and last bar number.'},
   cue:{label:'Cue',key:'Q',title:'Write a cue',
     body:'Click a chord to put a short note above it for that moment, like “pick scratch”, “count-in” or “feedback”. The chord stays as it is. Click a cue to retype it; empty it to remove it.'},
 };
@@ -17,8 +21,8 @@ Object.assign(TOOLS,{
   'prepare-select':{label:'Select',key:'V',title:'Select bars and actions',body:'Click a bar to move the playhead there, so Play starts from it. Click a flag to see or change that action. Drag across bars, or Shift-click a second one, to select several: Copy and Paste work on what you select.'},
   'prepare-action':{label:'Action',key:'A',title:'Add an action',body:'Click a place in a bar, then choose what should happen there: a mixer keyframe, a move, a loop (it shows as a purple band over its bars), a change to the visuals, a MIDI message, or a note to yourself.'},
 });
-export const CHART_TOOLS=['play','edit','timing','cue'];
-export const CHART_FOR_KEY={V:'play',E:'edit',T:'timing',Q:'cue'};
+export const CHART_TOOLS=['play','edit','timing','slice','repeats','cue'];
+export const CHART_FOR_KEY={V:'play',E:'edit',T:'timing',S:'slice',X:'repeats',Q:'cue'};
 
 // Icons: ink outlines with a splash of highlight yellow, like the rest of the Press Room.
 const HL='fill="var(--hl)"',PG='fill="#FBF7EE"',INK='fill="currentColor" stroke="none"';
@@ -44,7 +48,9 @@ export const TOOL_ICONS={
   barlines:`<path d="M4 4.5v23M28 4.5v23" stroke-width="3.8"/><path d="M16 4.5v6.2M16 21.3v6.2" stroke-width="1.8"/><circle cx="16" cy="16" r="5.4" ${HL}/><path d="M16 13.2v5.6M13.2 16h5.6" stroke-width="2"/>`,
 };
 // the chart's tools wear the drawings of the places they work on
-TOOL_ICONS.play=TOOL_ICONS.navigate;TOOL_ICONS.edit=TOOL_ICONS.write;TOOL_ICONS.timing=TOOL_ICONS.words;
+TOOL_ICONS.play=TOOL_ICONS.navigate;TOOL_ICONS.edit=TOOL_ICONS.write;TOOL_ICONS.timing=TOOL_ICONS.words;TOOL_ICONS.slice=TOOL_ICONS.cut;
+// a tinted stretch of bars closed by repeat signs at both ends, |: :|
+TOOL_ICONS.repeats=`<rect x="2.5" y="8" width="27" height="16" rx="3" ${HL} stroke="none"/><path d="M4.8 6v20M27.2 6v20" stroke-width="3.2" stroke-linecap="butt"/><path d="M9 6v20M23 6v20" stroke-width="1.6"/><circle cx="12.6" cy="12.8" r="1.6" ${INK}/><circle cx="12.6" cy="19.2" r="1.6" ${INK}/><circle cx="19.4" cy="12.8" r="1.6" ${INK}/><circle cx="19.4" cy="19.2" r="1.6" ${INK}/>`;
 TOOL_ICONS['prepare-select']=TOOL_ICONS.navigate;TOOL_ICONS['prepare-action']=TOOL_ICONS.write;
 export const toolIcon=(name,cls='')=>`<svg class="tool-ic ${cls}" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TOOL_ICONS[name]||''}</svg>`;
 
@@ -84,4 +90,4 @@ TOOL_ART.syllable=`<svg class="tip-art" viewBox="0 0 168 58" aria-hidden="true">
 TOOL_ART.unsplit=`<svg class="tip-art" viewBox="0 0 168 58" aria-hidden="true"><path d="M10 50h148" class="a-line"/><path d="M26 45v10M66 45v10M106 45v10M146 45v10" class="a-tick"/><g class="a-uns-split"><rect x="22" y="22" width="27" height="17" rx="6" class="a-fill-hl"/><text x="41" y="34" text-anchor="end" class="a-word a-ink">to</text><circle cx="44.5" cy="30.2" r="1.3" class="a-syl-dot"/><g class="a-uns-move"><rect x="52" y="22" width="40" height="17" rx="6" class="a-fill-hl"/><text x="56" y="34" class="a-word a-ink">gether</text></g></g><g class="a-uns-whole"><rect x="22" y="22" width="60" height="17" rx="6" class="a-fill-hl"/><text x="42" y="34" text-anchor="end" class="a-word a-ink">to</text><text x="43" y="34" class="a-word a-ink">gether</text></g><circle cx="44.5" cy="30.2" r="4" class="a-uns-ring"/></svg>`;
 // the end of the chart: its final barline slides back two bars, and the bars after it fade out (the recording still plays them)
 TOOL_ART.end=`<svg class="tip-art" viewBox="0 0 168 58" aria-hidden="true"><g class="a-bars">${bars(8,20,3,26,17,4)}</g><g class="a-bars a-end-fade">${bars(98,20,2,26,17,4)}</g><g class="a-end-cap"><path d="M157 14v29" class="a-end-thin"/><path d="M162 14v29" class="a-end-thick"/></g></svg>`;
-TOOL_ART.play=TOOL_ART.navigate;TOOL_ART.edit=TOOL_ART.write;TOOL_ART.timing=TOOL_ART.words;
+TOOL_ART.play=TOOL_ART.navigate;TOOL_ART.edit=TOOL_ART.write;TOOL_ART.timing=TOOL_ART.words;TOOL_ART.slice=TOOL_ART.syllable;TOOL_ART.repeats=TOOL_ART.repeat;

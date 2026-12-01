@@ -1,7 +1,7 @@
 // The in-time view: the same chart, drawn true to time. Each bar gets its own width (wide enough that nothing overlaps), chords sit
 // at their onsets, and every lyric line is a lane of word chips. A click plays from there. With the Timing tool (or Shift held) a word
 // or a chord can be dragged to another beat (a dragged word becomes a pin, and the unpinned words between its neighbours slide with it;
-// click a pin to release the word) and a repeat count regrouped. Folding a repeat picks bar numbers (Fold a repeat, or Shift+click).
+// click a pin to release the word). Repeats are written with the Repeats tool and words cut with the Slice tool, on the chart as written.
 // With the Edit tool (or Ctrl held) the barlines can be moved, removed (click) or added (a beat's +).
 import {addressAtSeconds,secondsAtAddress,musicalPosition} from './musical-grid.js';
 import {mapToDisplay,sourceMeasureFor} from './chart-model.js';
@@ -26,8 +26,8 @@ function textWidth(text,font,padding){
 }
 
 // env: {getData, getModel, getSnap, getZoom, refs, commit(candidate,label), fail(error), say(text), blocked(), rerender(), editBars(change),
-//       seek(seconds,group,pass), seekChunk(group,chunk), moveChord(group,chunk,address), pickBar(group,bar), regroup(group),
-//       splitZone(barNode,group,bar), zone(node,name,keys), dragEnded(), isTime(event), isEdit(event), folding()}  (all but the first eight are
+//       seek(seconds,group,pass), seekChunk(group,chunk), moveChord(group,chunk,address),
+//       splitZone(barNode,group,bar), zone(node,name,keys), dragEnded(), isTime(event), isEdit(event)}  (all but the first eight are
 //       optional). isTime: whether a press works in time (the Timing tool, or Shift); isEdit: whether it edits (the Edit tool, or Ctrl).
 export function createTiming(env){
   let drag=null;
@@ -122,14 +122,14 @@ export function createTiming(env){
     const barEls=[];
     g.bars.forEach((bar,index)=>{
       const n=bar.measure?.beats?.length||0,laid=layout.get(bar.id),width=laid?.width||perBeat*4,xOf=beat=>laid?xOfKnots(laid.knots,beat):beatToX(beat,width,n),beatOf=x=>laid?beatOfKnots(laid.knots,x):x/width*n,node=el('div','bar tbar'+(index===g.bars.length-1?' last':''));
-      node.dataset.bar=bar.id;node.style.width=width+'px';node._xOf=xOf;if(env.picked?.(bar.id))node.classList.add('rt-sel');   // picked to fold a repeat
+      node.dataset.bar=bar.id;node.style.width=width+'px';node._xOf=xOf;
       node.append(gridLines(n,xOf));
       // the bar's place in each pass, found by its measure: the row's bars leave out hidden ones (silence before the music) that passes still list
       const passIndex=g.passes[0]?.measureIds.indexOf(bar.id)??-1;
       const offset=env.getModel().barOffset||0,numbers=g.passes.map(p=>measures.find(m=>m.id===p.measureIds[passIndex])?.number).filter(v=>v!==undefined).map(v=>v-offset);
-      // the bar number plays from the bar; while folding a repeat (or with Shift) it is picked as one end of the part that repeats
+      // the bar number plays from the bar
       const no=el('span','tno',numbers.length>1?numbers.join(' · '):String(bar.number));
-      env.zone?.(no,'fold','fold');no.onclick=e=>{if(e?.shiftKey||env.folding?.())env.pickBar?.(g,bar);else if(!editAct(e))env.seek?.(bar.start);};
+      no.onclick=e=>{if(!editAct(e))env.seek?.(bar.start);};
       node.append(no);
       env.splitZone?.(node,g,bar);
       if(env.editBars&&bar.measure&&bar.mapped&&n)addBarControls(node,bar,width,n,measures,xOf);
@@ -140,9 +140,7 @@ export function createTiming(env){
         const chord=el('span','chord'+(chunk.continued?' held':''),chunk.continued?'':spellChord(chunk.label));if(chunk.continued)chord.title='Still holding '+spellChord(chunk.label);cell.append(chord);
         const cues=env.cuesAt?.(chunk.key)||[];       // cues are written with the Cue tool on the chart as written; here they show where they fall
         if(cues.length){const lane=el('span','cue-lane');for(const {cue,passNumber} of cues){const b=el('button',cue.plan?'cue plan':'cue',cue.text);b.type='button';b.title=(cue.plan?`A note in the arrangement “${cue.plan}”`:'Cue')+(g.passCount>1?', pass '+passNumber:'');b.onclick=e=>{e?.stopPropagation?.();env.seek?.(cue.start,g,passNumber);};b.onpointerdown=e=>e?.stopPropagation?.();refs.cues?.push({node:b,cue,chunkKey:chunk.key,passNumber});lane.append(b);}cell.append(lane);}
-        if(chunk.repeat>1){const count=el('span','repeat','(×'+chunk.repeat+')');env.zone?.(count,'regroup','time');count.onclick=e=>{if(timeAct(e)){e.stopPropagation?.();env.regroup?.(g);}};
-          count.onpointerdown=e=>e?.stopPropagation?.();         // the count sits inside the chord: pressing it regroups, never starts a chord drag
-          cell.append(count);}
+        if(chunk.repeat>1){const count=el('span','repeat','(×'+chunk.repeat+')');count.setAttribute('aria-label','Played '+chunk.repeat+' times');cell.append(count);}
         if(!chunk.continued&&chunk.chordId)wireChord(cell,g,chunk);
         else cell.onclick=e=>{if(!e?.shiftKey&&!editAct(e))env.seekChunk?.(g,chunk);};
         chords.append(cell);refs.chunks.push({node:cell,group:g,chunk});
@@ -255,7 +253,7 @@ export function createTiming(env){
     pin.onpointerdown=e=>{if(timeAct(e))e.stopPropagation?.();};
     pin.onclick=e=>{if(!timeAct(e))return;e.stopPropagation?.();release(g,lane,token);};
     chip.append(pin,document.createTextNode?document.createTextNode(shownPiece(token.text)):shownPiece(token.text));
-    syllableZones(chip,chip.lastChild,g,token);
+    if(token.text.endsWith(SPLIT)){chip.classList.add('cut');chip.append(el('span','split-mark'));}   // a word cut with the Slice tool: a small dot where it was cut
 
     chip.ondblclick=e=>{if(timeAct(e)&&token.pinned)release(g,lane,token);};
     // a click plays from the word; dragging it (Timing tool, or Shift) moves it
@@ -560,40 +558,6 @@ export function createTiming(env){
     cell.onpointerup=end;
     // the pointer was taken away (another window, the page redrawn): the drag ends and nothing moves
     cell.onpointercancel=cell.onlostpointercapture=e=>{if(drag?.kind!=='chord'||drag.cell!==cell)return;drag.mark?.remove?.();drag.ghost?.remove?.();drag=null;cell.classList.remove('lifted');env.rerender?.();env.dragEnded?.();};
-  }
-
-  // ---------------- syllables ----------------
-  // A word's top edge cuts it into syllables, between two letters (the scissors show, with a short line where the cut goes); each part
-  // can then be dragged onto its own beat. The small dot a cut leaves joins the parts again. A cut is a hidden split in the lyrics
-  // (lyric-chunks.js): nothing is added to the words you see.
-  const isLetter=c=>/[\p{L}\p{M}\p{N}]/u.test(c||'');
-  function syllableZones(chip,label,g,token){
-    const pieces=Array.from(shownPiece(token.text));
-    if(token.text.endsWith(SPLIT)){
-      const mark=el('button','split-mark');mark.type='button';mark.tabIndex=-1;mark.setAttribute('aria-label','Join the syllables');env.zone?.(mark,'unsplit','time');mark.dataset.tipSide='above';
-      mark.onpointerdown=e=>{if(timeAct(e))e.stopPropagation?.();};
-      mark.onclick=e=>{if(!timeAct(e))return;e.stopPropagation?.();cutSyllable(token,Array.from(token.text).length);};
-      chip.classList.add('cut');chip.append(mark);
-    }
-    if(pieces.length<2||!label||typeof document.createRange!=='function')return;
-    const edge=el('span','cut-edge');env.zone?.(edge,'syllable','time');edge.dataset.tipSide='above';   // the tip and the scissors stay above the word
-    const xAt=units=>{const range=document.createRange();range.setStart(label,units);range.setEnd(label,units);return range.getBoundingClientRect().left;};
-    // the place between two letters nearest the pointer, in characters from the start of the word (0 when there is none)
-    const nearest=x=>{let best=0,distance=Infinity,units=0;
-      pieces.forEach((c,k)=>{units+=c.length;if(k===pieces.length-1||!isLetter(c)||!isLetter(pieces[k+1]))return;
-        const d=Math.abs(xAt(units)-x);if(d<distance){distance=d;best=k+1;}});
-      return best;};
-    edge.onpointerdown=e=>{if(timeAct(e))e.stopPropagation?.();};   // never starts a drag
-    edge.onpointermove=e=>{const k=nearest(e.clientX);edge.classList.toggle('aim',k>0);
-      if(k>0)edge.style.setProperty('--cut-x',(xAt(pieces.slice(0,k).join('').length)-chip.getBoundingClientRect().left)+'px');};
-    edge.onpointerleave=()=>edge.classList.remove('aim');
-    edge.onclick=e=>{if(!timeAct(e))return;e.stopPropagation?.();const k=nearest(e.clientX);if(k>0)cutSyllable(token,k);};
-    chip.append(edge);
-  }
-  async function cutSyllable(token,at){
-    if(env.blocked())return;
-    try{const plan=planPageEdit.cutWord({content:env.getData().content,sectionId:token.sectionId,line:token.line,offset:token.offset+at});await env.commit(plan.candidate,plan.label);}
-    catch(error){env.fail(error);}
   }
 
   // ---------------- pins and unplaced lines ----------------

@@ -2,7 +2,7 @@
 
 A free practice and performance app for Windows. Give it a song (an MP3, FLAC, WAV, M4A or OGG recording) and it works out the chords, the melody and the song's sections, then gives you three ways to play along:
 
-- **Chord chart:** the song's chords bar by bar, with the lyrics under them, repeats folded (`G C D C ×2`) and the current chord lit as the music plays.
+- **Chord chart:** the song's chords bar by bar, with the lyrics under them and the current chord lit as the music plays. Every bar is written out until you choose to write repeated chords once with repeat signs (`G C D C ×2`) using the **Repeats** tool.
 - **Lead sheet:** the melody on a staff with chord symbols and lyrics, ready to print or save as a PDF.
 - **Piano roll:** every note of the vocal melody, the instruments and the chords, in their own colors.
 
@@ -13,7 +13,7 @@ Everything runs on your own computer. Your music is never uploaded anywhere.
 ## What you can do
 
 - **Practice:** loop any stretch, slow the music down without changing the pitch (or click the tempo under the speed, like **♩ 90**, and type the tempo you want to practice at), follow along on the chart, the lead sheet or the piano roll, and mute or solo stems in the mixer.
-- **Correct the chart:** retype chords and lyrics, split and join sections, fold or unfold repeats, time the lyrics to the beat, and fix bar lines for short or long bars. Every change can be undone, even after closing the app.
+- **Correct the chart:** retype chords and lyrics, split and join sections, write repeated chords once with repeat signs, slice words to sing each piece on its own note, time the lyrics to the beat, and fix bar lines for short or long bars. Every change can be undone, even after closing the app.
 - **Edit the lead sheet:** fix chord symbols, type lyrics (they are shared with the chart), choose where lines break, or open it in MuseScore or another notation program as a MusicXML file.
 - **Export:** PDF of the chart or the lead sheet, MIDI (one multichannel file or one file per track), a mix of the stems as an MP3, or a zip of everything the model produced. **Whole song · zip** moves a song to another computer with everything that belongs to it: your edits, your own MIDI files, its visual connections and look, and its arrangements.
 - **Watch it:** visualizations that react to the chords, beats, stems and melodies, on a second monitor or streamed to OBS. Rewire what moves what, bring in your own MIDI, or add your own looks.

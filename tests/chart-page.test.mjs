@@ -129,7 +129,7 @@ test('words are seek targets with their own actual time, and the current word li
     {section_id:'s',line:0,start_measure:'m0',end_measure:'m3',words:[{offset:0,measure_id:'m0',beat:0},{offset:6,measure_id:'m2',beat:2}]},
     {section_id:'s',line:1,start_measure:'m4',end_measure:'m7',words:[{offset:0,measure_id:'m4',beat:0},{offset:10,measure_id:'m6',beat:0}]}]};
   const {root,view,seeks}=mount(f);
-  const words=byClass(root,'w');assert.deepEqual(words.map(w=>w.textContent.trim()),['First','Different','words','words']);
+  const words=byClass(root,'w');assert.deepEqual(words.map(w=>w.textContent.trim()),['First','words','Different','words'],'line by line, each pass reads as typed');
   words.find(w=>w.textContent.trim()==='Different').onclick();assert.deepEqual(seeks,[8]);        // pass 2's own time, drawn on pass 1's bars
   view.updatePlayback({seconds:9,ready:true,playing:true});
   assert.deepEqual(byClass(root,'wnow').map(n=>n.textContent.trim()),['Different']);
@@ -451,7 +451,8 @@ test('every place the Edit and Timing tools add has a tooltip with a picture, an
   assert.equal(chordButtons(m.root)[0].dataset.tipActs,'edit','on the chart itself, the tip waits for the chart to edit');
   m.view.setTool('timing');
   for(const node of byClass(m.root,'wchip'))assert.equal(node.dataset.tipActs,'time');
-  for(const node of byClass(m.root,'tno'))assert.equal(node.dataset.tipActs,'fold','a bar number only folds while folding');
+  m.view.setTool('repeats');
+  for(const node of byClass(m.root,'bar-no'))assert.equal(node.dataset.tipActs,'fold','a bar number picks bars only with the Repeats tool');
 });
 
 // ===================== the keys you hold =====================
@@ -473,14 +474,15 @@ test('V, E and T pick the tools; Esc puts the tool down; the chart says what it 
   k.view.setTool('timing');assert.equal(k.view.handleKey({key:'Escape'}),true);assert.equal(k.view.getTool(),'play');assert.equal(k.view.getMode(),'nav');
   assert.equal(k.view.handleKey({key:'Escape'}),false,'with Play in hand, Esc is left for others');
 });
-test('the rail shows the four tools with the one in use lit, and picking one there switches to it', () => {
+test('the rail shows the six tools with the one in use lit, and picking one there switches to it', () => {
   const f=fixture();installDom();const root=new Node(),dock=new Node(),note=new Node(),status=new Node();
   const view=mountChartPage(root,{onSeek:()=>Promise.resolve(),onCommit:async()=>{},onError:()=>{},dock,note,status});
   view.update({...f,documentId:'d',revision:0,songId:'s',transport:{seconds:0,ready:true}});
   const tools=()=>byClass(dock,'tool-btn');
-  assert.deepEqual(tools().map(b=>b.dataset.tool),['play','edit','timing','cue']);
-  assert.deepEqual(tools().map(b=>b.getAttribute('aria-pressed')),['true','false','false','false']);
-  tools()[2].onclick();assert.equal(view.getMode(),'timing');assert.deepEqual(tools().map(b=>b.getAttribute('aria-pressed')),['false','false','true','false']);
+  assert.deepEqual(tools().map(b=>b.dataset.tool),['play','edit','timing','slice','repeats','cue']);
+  assert.deepEqual(tools().map(b=>b.getAttribute('aria-pressed')),['true','false','false','false','false','false']);
+  tools()[2].onclick();assert.equal(view.getMode(),'timing');assert.deepEqual(tools().map(b=>b.getAttribute('aria-pressed')),['false','false','true','false','false','false']);
+  tools()[4].onclick();assert.equal(view.getMode(),'nav','Repeats works on the chart as written');assert.equal(view.getTool(),'repeats');
 });
 test('Ctrl swaps Play and Edit while it is held: it marks the chart, and a click with it does the other thing', () => {
   const k=withKeys();
@@ -533,42 +535,31 @@ test('the rail holds the chart\'s tools, and the line under the page is quiet un
   dock.append(new Node());                                            // whatever the lead sheet left there
   const view=mountChartPage(root,{onSeek:()=>Promise.resolve(),onCommit:async()=>{},onError:()=>{},dock,note,status});
   view.update({...f,documentId:'d',revision:0,songId:'s',transport:{seconds:0,ready:true}});
-  assert.equal(byClass(dock,'tool-btn').length,4,'whatever the lead sheet left there is replaced');assert.equal(byClass(root,'tool-status').length,0,'nothing of the line sits on the chart');
+  assert.equal(byClass(dock,'tool-btn').length,6,'whatever the lead sheet left there is replaced');assert.equal(byClass(root,'tool-status').length,0,'nothing of the line sits on the chart');
   assert.equal(status.textContent,'');assert.equal(byClass(status,'tool-put-down').length,0);
   view.setMode('timing');assert.equal(byClass(status,'tool-put-down').length,1,'Esc puts the Timing tool down');
 });
 
-// ===================== Shift: fold repeats =====================
-test('Shift+click two bar numbers to fold a part that repeats; Esc drops the picks', () => {
-  const m=mount(fixture());m.view.setMode('timing');
-  byClass(m.root,'tno')[0].onclick(shift);
-  assert.match(m.root.textContent,/Bar 1 picked/);
-  byClass(m.root,'tno')[1].onclick(shift);
-  assert.ok(byClass(m.root,'fix-choice').length>=1);
+// ===================== the Repeats tool =====================
+test('Repeats tool: click the first and last bar number to choose bars yourself; Esc drops the picks; with Play a bar number plays', () => {
+  const m=mount(fixture());m.view.setTool('repeats');assert.match(m.root.dataset.acts,/fold/);assert.equal(m.view.getMode(),'nav');
+  byClass(m.root,'bar-no')[0].onclick({stopPropagation(){}});assert.match(m.root.textContent,/Bar 1 picked/);assert.equal(m.seeks.length,0);
+  byClass(m.root,'bar-no')[1].onclick({stopPropagation(){}});assert.ok(byClass(m.root,'fix-choice').length>=1);
+  assert.ok(byClass(m.root,'fix-choice').every(b=>/^Write as /.test(b.textContent)),'every choice says how the bars are written');
   assert.equal(m.view.handleKey({key:'Escape'}),true);assert.equal(byClass(m.root,'fix-choice').length,0);
-  byClass(m.root,'tno')[2].onclick({});assert.equal(m.seeks.at(-1),4,'a plain click plays from the bar');
+  m.view.setTool('play');byClass(m.root,'bar-no')[0].onclick({});assert.equal(m.seeks.length,1,'with Play a bar number plays from there');
 });
 
-test('Fold a repeat: bar numbers pick without Shift until a choice is made, and Esc stops it', () => {
-  const m=mount(fixture());m.view.setMode('timing');
-  assert.equal(m.view.toggleFolding(),true);assert.match(m.root.dataset.acts,/fold/);
-  byClass(m.root,'tno')[0].onclick({});assert.match(m.root.textContent,/Bar 1 picked/);assert.equal(m.seeks.length,0);
-  byClass(m.root,'tno')[1].onclick({});assert.ok(byClass(m.root,'fix-choice').length>=1);
-  assert.equal(m.view.handleKey({key:'Escape'}),true);assert.equal(m.view.isFolding(),false);
-  byClass(m.root,'tno')[2].onclick({});assert.equal(m.seeks.length,1,'after Esc a bar number plays from there again');
-});
-
-test('Shift+click a repeat count to regroup it, and an unsupported saved grouping can be reset', async () => {
-  const m=mount(fixture());m.view.setMode('timing');
+test('Repeats tool: a repeat count offers the other groupings and Remove repeat, and every repeat can be removed', async () => {
+  const m=mount(fixture());m.view.setTool('repeats');
   const count=byClass(m.root,'repeat')[0];assert.ok(count);
-  let stopped=false;count.onpointerdown({button:0,pointerId:1,shiftKey:true,stopPropagation(){stopped=true;}});
-  assert.ok(stopped,'pressing the count (it sits inside its chord) never starts a drag of the chord');
-  count.onclick(shift);
-  assert.match(m.root.textContent,/grouped/);
+  count.onclick({stopPropagation(){}});
+  assert.match(m.root.textContent,/Written as 4 bars ×4/);
+  assert.ok(byClass(m.root,'fix-choice').some(b=>b.textContent==='Remove repeat'));
   const f=fixture();f.content.layout={bars_per_line:4,breaks:[],bar_overrides:[],lines:[],compact:{groups:[{section_id:'s',mode:'repeat',passes:[{start:0,end:99,measure_ids:['zzz'],chord_ids:[]}]}]}};
-  const r=mount(f);r.view.setMode('timing');byClass(r.root,'tno')[0].onclick(shift);
-  const reset=byClass(r.root,'fix-link').find(n=>n.textContent==='Reset all my repeat choices');assert.ok(reset);
-  reset.onclick();await tick();assert.equal(r.commits[0].label,'Reset repeat grouping');
+  const r=mount(f);r.view.setTool('repeats');byClass(r.root,'bar-no')[0].onclick({stopPropagation(){}});
+  const reset=byClass(r.root,'fix-link').find(n=>n.textContent==='Remove every repeat');assert.ok(reset);
+  reset.onclick();await tick();assert.equal(r.commits[0].label,'Remove every repeat');
   assert.equal(r.commits[0].candidate.chords.length,16);assert.equal(r.commits[0].candidate.layout.compact,undefined);
 });
 

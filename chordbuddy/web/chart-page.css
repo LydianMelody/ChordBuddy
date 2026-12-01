@@ -156,6 +156,9 @@
 
 /* ---------- Every line of bars ends with a barline; repeated progressions get repeat signs ---------- */
 .row-break{flex:0 0 100%;height:0}
+/* Line by line: the words of a line of bars, as typed, right under it (one line per pass in a repeat) */
+.line-words{flex:0 0 100%;margin-top:-18px;padding:0 6px 0 15px}
+.line-words .lyr{white-space:normal}
 .bar.row-end{border-right:3px solid var(--k-edge)}
 .bar.rep-start,.bar.rep-end{position:relative}
 .bar.rep-start{border-left-width:6px;padding-left:36px}
@@ -190,8 +193,6 @@
 .repeat-fold-option.current{opacity:.55;cursor:default}
 
 /* ---------- Edit: fixing repeats by hand ---------- */
-.bar-no.pickable{cursor:pointer;text-decoration:underline;outline:1.5px dashed var(--a1);outline-offset:1px;border-radius:3px}
-.bar.rt-sel{background:color-mix(in srgb,var(--hl) 70%,transparent);box-shadow:inset 0 0 0 2px var(--a1)}
 
 /* a break in the music: an empty, quiet space where a chord would be (still clickable, so a chord can be written there) */
 .chord.rest{min-width:30px;min-height:28px;background:none}

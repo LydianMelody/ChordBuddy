@@ -10,11 +10,11 @@ These are the rules the chord chart and the lead sheet follow. Any change to the
 
 ## Repeats
 
+- Every bar is written out unless you choose otherwise. Nothing becomes a repeat by itself: the **Repeats** tool (X) tints the bars that play the same chords again, and a repeat is written only when you pick one.
+- Only bars that repeat exactly can be written as a repeat, and only a progression of at least two chords. A pass whose last bar differs is written out; there are no changed endings or volta brackets.
 - Repeats are written inline, right after the last repeated chord: `G C D C (×2)`. They never appear in section headers, section blocks or the timeline.
-- A chord held over several bars folds the same way as one played again: four bars of B are `B (×4)`, not `B | (B) (×3)`.
-- If one pass ends differently, the chart shows the different ending.
-- While the music plays, the highlight and the playhead follow the actual pass through every repeat, including passes with uneven timing and changed endings.
-- Editing a folded chord edits the chord you clicked; the place you are editing does not move with playback.
+- While the music plays, the highlight and the playhead follow the actual pass through every repeat, including passes with uneven timing.
+- Editing a chord inside a repeat edits the chord you clicked; the place you are editing does not move with playback.
 
 ## Silence
 
@@ -26,6 +26,7 @@ These are the rules the chord chart and the lead sheet follow. Any change to the
 
 - The chart and the lead sheet share the same lyrics.
 - Words are timed to the beat, and timing never changes the order of the words.
+- **Line by line** shows each line of bars with its words underneath as typed text; **True timing** puts every word under the chord it is sung on. Inside a repeat, each time through has its own line of words.
 - Changing the text of a lyric line keeps the timing work already done on it.
 
 ## Playback

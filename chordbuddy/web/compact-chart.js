@@ -79,10 +79,28 @@ export function applyCompactGroupPreference(content,view,group,mode,custom=null)
  groups.push(pref);groups.sort((a,b)=>a.passes[0].start-b.passes[0].start);
  next.layout={bars_per_line:4,breaks:[],lines:[],bar_overrides:[],...next.layout,compact:{version:1,groups}};return next;
 }
-// Fold repeats automatically (Settings, off by default): when on, a progression that repeats exactly folds without being asked to.
+// Nothing folds by itself: a stretch is written as a repeat only when you choose it with the Repeats tool. autoFold folds every
+// stretch that repeats exactly, as the chart once did: suggestRepeats() uses it to find them, and the tests of folded repeats switch it on.
 let autoFold=false;
 export function setAutoFold(on){autoFold=!!on;}
 export const autoFoldOn=()=>autoFold;
+
+// The Repeats tool: every stretch that plays the same chords again exactly and is written out now, so it could be written as a repeat.
+// Each is {sectionId, measureIds (every bar of it, in order), unit (bars in one time through), count (times through)}.
+export function suggestRepeats(content,music){
+ const was=autoFold;let found;autoFold=true;try{found=buildCompactChart(content,music);}finally{autoFold=was;}
+ const now=buildCompactChart(content,music),written=new Set(now.groups.filter(g=>g.folded&&g.passes.length>1).flatMap(g=>g.passes.flatMap(p=>p.measureIds)));
+ return found.groups.filter(g=>!g.continuation&&g.folded&&g.passes.length>1)
+  .map(g=>({sectionId:g.sectionId,measureIds:g.passes.flatMap(p=>p.measureIds),unit:g.bars.length,count:g.passes.length}))
+  .filter(s=>s.measureIds.length&&!s.measureIds.some(id=>written.has(id)));
+}
+// Write a repeat out again: forget what was chosen for its bars, so they are written out as every bar is unless you choose otherwise.
+export function writeOutRepeat(content,group){
+ const next=structuredClone(content),compact=next.layout?.compact;if(!Array.isArray(compact?.groups))return next;
+ const a=group.passes[0].start,b=group.passes.at(-1).end;
+ compact.groups=compact.groups.filter(g=>!(g.passes?.length&&g.passes[0].start<b-1e-6&&g.passes.at(-1).end>a+1e-6));
+ return next;
+}
 export function buildCompactChart(content,music){
  let measures=[],warnings=[];try{measures=effectiveMeasures(music,content.layout||{});}catch{warnings.push('Timing layout is unavailable; repeats remain expanded.');}
  if(!measures.length)warnings.push('Measure timing is unavailable. Original chord times remain available.');
@@ -109,8 +127,8 @@ export function buildCompactChart(content,music){
   let lead=0;while(lead<bars.length-1&&bars[lead].end<=musicStart+BARLINE_SLACK)lead++;
   let budget=150000;
   const blocked=bars.map(b=>invalidPref||((pref?.groups||[]).some(p=>p.section_id===section.id)&&preferences.length!==(pref?.groups||[]).filter(p=>p.section_id===section.id).length)||preferences.some(p=>p.mode==='expanded'&&b.start>=p.passes[0].start&&b.end<=p.passes.at(-1).end));
-  // Unless Settings > Fold repeats automatically is on, nothing folds by itself: every bar is written out until you fold a stretch with
-  // Fold a repeat (a saved 'repeat' preference). Folding guessed from the chords hid lines to type on and split lyric lines between passes.
+  // Unless autoFold is on (above), nothing folds by itself: every bar is written out until you write a stretch as a repeat with the
+  // Repeats tool (a saved 'repeat' preference). Folding guessed from the chords hid lines to type on and split lyric lines between passes.
   function candidate(i){const preferred=preferences.filter(p=>p.mode==='repeat').flatMap(p=>p.passes).find(p=>p.start===bars[i].start);const fixed=preferred?bars.filter(b=>b.start>=preferred.start&&b.end<=preferred.end).length:0;let best={unit:fixed||1,count:1,fixed:!!fixed};if((!fixed&&!autoFold)||blocked[i]||!bars[i].signature)return best;
    for(let n=fixed||1;n<=(fixed||Math.floor((bars.length-i)/2));n++){
     if(--budget<0)return best;
@@ -217,7 +235,7 @@ export function compactRangeChoices(content,music,fromId,toId){
  const {section,span,bars}=r,L=bars.length,breaks=new Set(content.layout?.breaks||[]);
  const out={section,measureIds:span.map(m=>m.id),length:L,choices:[],problem:null};
  if(L<2){out.problem='Pick at least two bars.';return out;}
- if(bars.some(b=>!b.signature)){out.problem='Some of these bars cannot be compared (a pickup, a gap, or unclear timing), so they cannot be folded.';return out;}
+ if(bars.some(b=>!b.signature)){out.problem='Some of these bars cannot be compared (a pickup, a gap, or unclear timing), so they cannot be written as a repeat.';return out;}
  if(span.slice(1).some(m=>breaks.has(m.id))){out.problem='There is a manual line break inside these bars. Remove it first.';return out;}
  let firstMiss=null,lone=false;
  for(let u=1;u<=L/2;u++){
@@ -232,7 +250,7 @@ export function compactRangeChoices(content,music,fromId,toId){
   if(!miss)out.choices.push({unit:u,count:L/u,label:u+(u===1?' bar':' bars')+' ×'+L/u});
   else if(!firstMiss||u===L/2)firstMiss=miss;
  }
- if(!out.choices.length)out.problem=lone&&!firstMiss?'One chord on its own is written out, not folded: a repeat needs a progression of at least two chords.':L%2&&L>1&&!firstMiss?'These bars do not split into equal passes.':'These bars do not repeat exactly'+(firstMiss?': bar '+firstMiss[1]+' differs from bar '+firstMiss[0]+'.':'.');
+ if(!out.choices.length)out.problem=lone&&!firstMiss?'One chord on its own is not written as a repeat: a repeat needs a progression of at least two chords.':L%2&&L>1&&!firstMiss?'These bars do not split into equal passes.':'These bars do not repeat exactly'+(firstMiss?': bar '+firstMiss[1]+' differs from bar '+firstMiss[0]+'.':'.');
  out.choices.push({expanded:true,label:'Not folded (write out every pass)'});
  return out;
 }

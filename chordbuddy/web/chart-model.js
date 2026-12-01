@@ -181,7 +181,8 @@ function groupLanes(ctx,section,group,rep,bars){
   });
   // A repeated row: a line can begin before its own pass does (the first words of pass 2's line sung at the end of pass 1). Its lane belongs
   // to the pass most of its words are sung in (a tie goes to the later pass). With true timing, an early word is drawn in the lane of the
-  // pass it is sung in, so it shows in the bar where it is heard; line by line it is drawn at the start of its own lane.
+  // pass it is sung in, so it shows in the bar where it is heard; line by line it stays in its own lane at the place it is sung (the chart
+  // draws one line per pass and puts each word on the line of the pass it is sung in).
   if(group.passes.length>1){
     // A line that runs on from one pass into the next is split there: the words sung in each pass go in that pass's lane, so the words of
     // two passes are never drawn over one another. Words sung only in the last bar of a pass, just before the rest of the line (a pickup),
@@ -208,7 +209,7 @@ function groupLanes(ctx,section,group,rep,bars){
       for(const t of early){
         const home=ctx.trueTiming?lanes.find(l=>l!==lane&&!l.flow&&l.passNumber===t.passNumber):null;
         if(home){lane.tokens.splice(lane.tokens.indexOf(t),1);home.tokens.push(t);home.tokens.sort((a,b)=>(a.displaySeconds??0)-(b.displaySeconds??0));}
-        else if(!ctx.trueTiming&&finite(t.displaySeconds))t.displaySeconds=rep.start;
+        // line by line it stays where it is sung too: the chart draws one line per pass and puts it on its own pass's line (chart-page.js laneSlots)
       }
     }
   }
